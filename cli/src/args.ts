@@ -36,6 +36,8 @@ export interface CliOptions {
   jitter: number | null;
   persistence: number | null;
   fog: number | null;
+  dither: number | null;
+  edges: number | null;
   samples: number | null;
   samplesV: number | null;
   aspect: number | null;
@@ -85,6 +87,8 @@ function emptyOptions(): CliOptions {
     jitter: null,
     persistence: null,
     fog: null,
+    dither: null,
+    edges: null,
     samples: null,
     samplesV: null,
     aspect: null,
@@ -139,6 +143,8 @@ const FLAGS: Record<string, FlagDef> = {
   jitter: { kind: "num" },
   persistence: { kind: "num" },
   fog: { kind: "num" },
+  dither: { kind: "num" },
+  edges: { kind: "num" },
   samples: { kind: "num" },
   "samples-v": { kind: "num" },
   aspect: { kind: "num" },
@@ -358,6 +364,12 @@ function assignValue(
     case "fog":
       opts.fog = v as number;
       break;
+    case "dither":
+      opts.dither = v as number;
+      break;
+    case "edges":
+      opts.edges = v as number;
+      break;
     case "samples":
       opts.samples = v as number;
       break;
@@ -416,6 +428,7 @@ View:
   --fov N --cam-dist N --ortho
   --light x,y,z --ambient N --diffuse N --specular N --shininess N
   --point-size N --jitter N --persistence N --fog N
+  --dither N --edges N      0..1: Bayer dither / edge glyphs (| / - \\)
   --samples N --samples-v N --aspect N      cell height/width (default 2)
 
 Style:

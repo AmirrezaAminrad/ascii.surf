@@ -16,11 +16,18 @@ import { copyText, download, downloadBlob } from "./utils";
 import { useHistory, type HistSnap } from "./app/useHistory";
 import { useDemoMode } from "./app/useDemoMode";
 import { useRecorder } from "./app/useRecorder";
+import { useEmbed } from "./app/useEmbed";
 import { useScenes } from "./app/useScenes";
+import { useMorph } from "./app/useMorph";
 import { useCustomThemes } from "./app/useCustomThemes";
 import { usePanelResize } from "./app/usePanelResize";
 import { useShortcuts } from "./app/useShortcuts";
-import { ScenesSection, ThemeSection, ViewSections } from "./components/SidebarSections";
+import {
+  AudioSection,
+  ScenesSection,
+  ThemeSection,
+  ViewSections,
+} from "./components/SidebarSections";
 import { reportStats } from "./components/statsStore";
 import { frameAnsi, frameHtml, frameSvg, hexToRgb, trimFrame } from "./engine/exports";
 import StatusBar from "./components/StatusBar";
@@ -31,6 +38,9 @@ import BootRain from "./components/BootRain";
 import { codeAnimated, compileSurface, renderFrame, validateCodeSurface } from "./engine/renderer";
 import { CHARSETS, PRESETS } from "./engine/presets";
 import { MESH_ID, meshShape, parseMeshFile } from "./engine/mesh";
+import { IMAGE_ID, imageShape, sourceColors, sourceRgb } from "./engine/image";
+import { loadImageGrid, openVideoFile, openWebcam, type LiveSource } from "./app/imageSource";
+import { audioOn, startAudioFile, startMic, stopAudio } from "./app/audio";
 import {
   SHAPES,
   entryCategory,
@@ -156,6 +166,10 @@ function codeTitle(kind: SurfaceDef["kind"]): string {
 /** Settings toggles that are playback/debug state, not edits — never journaled. */
 const TRANSIENT_SETTINGS = new Set(["paused", "debug"]);
 
+/** Videos by MIME type, or by extension when the browser reports none (common on Windows). */
+const isVideoFile = (f: File) =>
+  f.type.startsWith("video/") || /\.(mp4|webm|mov|m4v|ogv)$/i.test(f.name);
+
 /** Thin vertical separator between header button groups. */
 function Divider({ accent }: { accent: string }) {
   return (
@@ -197,7 +211,9 @@ export default function App() {
   const [cat, setCat] = useState<Category | "All" | "★">("All");
   const [favs, setFavs] = useState<Set<string>>(loadFavs); // ★ pinned shape ids (registry only)
   const [mesh, setMesh] = useState<Shape | null>(null); // runtime-imported STL/OBJ
+  const [image, setImage] = useState<Shape | null>(null); // runtime-imported picture
   const [dragOver, setDragOver] = useState(false);
+  const [audioActive, setAudioActive] = useState(false);
   const [isFull, setIsFull] = useState(false);
   const [query, setQuery] = useState(""); // shape-grid text filter
   const frameRef = useRef<string[]>([]);
@@ -207,6 +223,7 @@ export default function App() {
   const copyTimer = useRef(0);
   const flashTimer = useRef(0);
   const meshInputRef = useRef<HTMLInputElement | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
   const sceneInputRef = useRef<HTMLInputElement | null>(null);
   const dragDepth = useRef(0);
   const curRef = useRef({ entryId, def, settings, paramValues, code });
@@ -274,8 +291,9 @@ export default function App() {
   // a registry entry, the imported mesh, or the virtual "custom" entry backed by the edited def
   const entry: ShapeEntry = useMemo(() => {
     if (entryId === MESH_ID && mesh) return { tag: "native", shape: mesh };
+    if (entryId === IMAGE_ID && image) return { tag: "native", shape: image };
     return findEntry(entryId) ?? { tag: "code", def };
-  }, [entryId, def, mesh]);
+  }, [entryId, def, mesh, image]);
   const activeShape = entry.tag === "native" ? entry.shape : null;
   const isCode = entry.tag === "code";
 
@@ -479,6 +497,42 @@ export default function App() {
     pushSnap({ ...snapBase(), paramValues: nextPv }, "");
   };
 
+  // code-editor edits: a registered preset becomes "Custom <name>" on its first edit
+  const editCode = (v: string) => {
+    let nextDef = def;
+    let nextId = curRef.current.entryId;
+    if (def.id !== "custom") {
+      nextId = "custom";
+      nextDef = { ...def, id: "custom", name: "Custom " + def.name, description: "Edited surface" };
+      setEntryId("custom");
+      setDef(nextDef);
+    }
+    setCode(v);
+    pushSnap(
+      {
+        entryId: nextId,
+        def: nextDef,
+        code: v,
+        paramValues: curRef.current.paramValues,
+        settings: curRef.current.settings,
+      },
+      "code",
+      1500,
+    );
+  };
+
+  // text presets declare `const TEXT = "…"`: surfaced as a plain text box
+  const textLit = useMemo(() => {
+    const m = /const TEXT = ("(?:[^"\\\n]|\\.)*")/.exec(code);
+    if (!m) return null;
+    try {
+      const text: unknown = JSON.parse(m[1]);
+      return typeof text === "string" ? { src: m[0], text } : null;
+    } catch {
+      return null; // a JS-only escape (e.g. \x41): leave it to the code editor
+    }
+  }, [code]);
+
   // surface-def edits (bound / iso / quality / ranges / scale) — journaled like params
   const editDef = (next: SurfaceDef, key: string) => {
     setDef(next);
@@ -619,6 +673,124 @@ export default function App() {
 
   const pickMesh = useCallback(() => meshInputRef.current?.click(), []);
 
+  // --- image / video / webcam → live character grid ---------------------------
+  // one picture slot: a new source replaces (and stops) the previous one
+  const liveRef = useRef<LiveSource | null>(null);
+  const stopLive = useCallback(() => {
+    if (!liveRef.current) return;
+    liveRef.current.stop();
+    liveRef.current = null;
+    sourceRgb.cols = 0; // stale colors must not tint whatever shows next
+  }, []);
+  const showSource = useCallback(
+    (shape: Shape, msg: string) => {
+      setImage(shape);
+      stopDemo();
+      setEntryId(IMAGE_ID);
+      // shortcut: history keeps only the id, so undo shows the latest import (as with meshes); snapshot the shape if that matters
+      pushSnap({ ...snapBase(), entryId: IMAGE_ID }, "");
+      showFlash(msg);
+    },
+    [pushSnap, snapBase, showFlash, stopDemo],
+  );
+
+  const importImageFile = useCallback(async (file: File) => {
+    try {
+      const { grid, w, h } = await loadImageGrid(file);
+      const name = file.name.replace(/\.[^.]+$/, "") || "image";
+      stopLive();
+      showSource(imageShape(name, grid), `image "${name}" — ${w}×${h}`);
+    } catch (e) {
+      showFlash(`image import failed: ${(e as Error)?.message ?? "unknown error"}`);
+    }
+  }, [showSource, showFlash, stopLive]);
+
+  const pickImage = useCallback(() => imageInputRef.current?.click(), []);
+
+  const importVideoFile = useCallback(async (file: File) => {
+    try {
+      const src = await openVideoFile(file);
+      const name = file.name.replace(/\.[^.]+$/, "") || "video";
+      stopLive();
+      liveRef.current = src;
+      showSource(imageShape(name, src.grid, true), `video "${name}" — ${src.w}×${src.h}, looping`);
+    } catch (e) {
+      showFlash(`video import failed: ${(e as Error)?.message ?? "unknown error"}`);
+    }
+  }, [showSource, showFlash, stopLive]);
+
+  const toggleWebcam = useCallback(async () => {
+    if (liveRef.current?.video.srcObject && curRef.current.entryId === IMAGE_ID) {
+      // camera already showing: W again turns it off (the leave effect releases it)
+      applyEntry(SHAPES[0]);
+      showFlash("camera off");
+      return;
+    }
+    try {
+      const src = await openWebcam();
+      stopLive();
+      liveRef.current = src;
+      showSource(imageShape("Webcam", src.grid, true), `camera on — ${src.w}×${src.h} (W to stop)`);
+    } catch (e) {
+      const err = e as Error;
+      showFlash(
+        err?.name === "NotAllowedError"
+          ? "camera permission denied"
+          : `camera failed: ${err?.message ?? "unknown error"}`,
+      );
+    }
+  }, [applyEntry, showSource, showFlash, stopLive]);
+
+  // leaving the picture slot releases a live source (the camera light goes off)
+  useEffect(() => {
+    if (entryId !== IMAGE_ID && liveRef.current) {
+      stopLive();
+      setImage(null);
+    }
+  }, [entryId, stopLive]);
+  useEffect(() => stopLive, [stopLive]);
+
+  // --- audio-reactive input: mic (U) or a dropped audio file ------------------
+  const toggleAudio = useCallback(async () => {
+    if (audioOn()) {
+      stopAudio();
+      setAudioActive(false);
+      showFlash("audio off");
+      return;
+    }
+    try {
+      await startMic();
+      setAudioActive(true);
+      showFlash("listening to the mic ♪ (U to stop)");
+    } catch (e) {
+      const err = e as Error;
+      showFlash(
+        err?.name === "NotAllowedError"
+          ? "microphone permission denied"
+          : `mic failed: ${err?.message ?? "unknown error"}`,
+      );
+    }
+  }, [showFlash]);
+
+  const playAudioFile = useCallback(async (file: File) => {
+    try {
+      await startAudioFile(file);
+      setAudioActive(true);
+      showFlash(`♪ "${file.name}" — looping (U to stop)`);
+    } catch (e) {
+      showFlash(`audio failed: ${(e as Error)?.message ?? "unknown error"}`);
+    }
+  }, [showFlash]);
+  useEffect(() => stopAudio, []);
+
+  // a playing video follows the global pause
+  useEffect(() => {
+    const v = liveRef.current?.video;
+    if (!v) return;
+    if (settings.paused) v.pause();
+    else void v.play().catch(() => {});
+  }, [settings.paused, image]);
+
   // --- canvas capture: webm recording + animated GIF export -------------------
   const {
     recording,
@@ -636,6 +808,9 @@ export default function App() {
     showFlash,
   });
 
+  // --- embeddable player: captured frames → one self-contained .html ----------
+  const { embedBusy, startEmbed } = useEmbed({ frameRef, lumRef, curRef, recDur, showFlash });
+
   // --- fullscreen ------------------------------------------------------------
   const toggleFullscreen = useCallback(() => {
     if (document.fullscreenElement) void document.exitFullscreen();
@@ -650,10 +825,19 @@ export default function App() {
     return () => document.removeEventListener("fullscreenchange", onFs);
   }, []);
 
+  // "source" color mode: the picture's per-cell colors, matched to the last frame's grid
+  const exportRgb = () => {
+    const { settings: st, entryId: id } = curRef.current;
+    const f = frameRef.current;
+    return st.colorMode === "source" && id === IMAGE_ID && f.length > 0
+      ? sourceColors(f[0].length, f.length)
+      : null;
+  };
+
   // --- ANSI truecolor export: fg-colored glyphs for terminal pasting ---------
   const copyAnsi = async () => {
     const { theme, colorMode } = curRef.current.settings;
-    const s = frameAnsi(frameRef.current, lumRef.current, { ...theme, colorMode });
+    const s = frameAnsi(frameRef.current, lumRef.current, { ...theme, colorMode }, exportRgb());
     if (!s) return;
     const ok = await copyText(s);
     showFlash(ok ? "ANSI frame copied ✓ (paste in a terminal)" : "ANSI copy blocked");
@@ -662,7 +846,7 @@ export default function App() {
   // --- HTML export: self-contained colorized <pre> (web/email embedding) -----
   const copyHtml = async () => {
     const { theme, colorMode } = curRef.current.settings;
-    const t = frameHtml(frameRef.current, lumRef.current, { ...theme, colorMode });
+    const t = frameHtml(frameRef.current, lumRef.current, { ...theme, colorMode }, exportRgb());
     if (!t) return;
     const ok = await copyText(t);
     showFlash(ok ? "HTML frame copied ✓ (paste anywhere)" : "HTML copy blocked");
@@ -671,7 +855,7 @@ export default function App() {
   // --- SVG export: trimmed vector frame with per-run colored tspans ------------
   const exportSVG = () => {
     const { theme, colorMode } = curRef.current.settings;
-    const s = frameSvg(frameRef.current, lumRef.current, { ...theme, colorMode });
+    const s = frameSvg(frameRef.current, lumRef.current, { ...theme, colorMode }, exportRgb());
     if (!s) return;
     const name = `ascii-surf-${curRef.current.entryId}.svg`;
     const blob = new Blob([s], { type: "image/svg+xml;charset=utf-8" });
@@ -766,10 +950,21 @@ export default function App() {
     deleteScene,
     exportScene,
     importSceneFile,
+    resolveScene,
   } = useScenes({
     curRef,
     allThemesList,
     activeName,
+    stopDemo,
+    showFlash,
+    pushSnap,
+    atoms: { setEntryId, setDef, setCode, setSettings, setParamValues },
+  });
+
+  const { morphing, morphSec, setMorphSec, picked, togglePick, toggleMorph } = useMorph({
+    scenes,
+    resolveScene,
+    curRef,
     stopDemo,
     showFlash,
     pushSnap,
@@ -819,6 +1014,9 @@ export default function App() {
     startGif,
     toggleFullscreen,
     pickMesh,
+    pickImage,
+    toggleWebcam,
+    toggleAudio,
     shareLink,
     randomize,
     loadEntry,
@@ -826,7 +1024,8 @@ export default function App() {
 
   const accent = settings.theme.fg;
   const activeDesc = entry.tag === "code" ? activeDef.description : entry.shape.description;
-  const animated = isCode ? codeAnimated(activeDef) : entry.shape.animated;
+  // audio input moves every frame (shader `audio` bindings, the zoom pulse)
+  const animated = (isCode ? codeAnimated(activeDef) : entry.shape.animated) || audioActive;
   const isHeight = activeDef.kind === "height";
   // classic parametric/height surfaces expose range + scale editing
   const isCodeKind = activeDef.kind === "parametric" || activeDef.kind === "height";
@@ -1016,6 +1215,13 @@ export default function App() {
           run: () => patch({ colorMode: "plasma" }),
         },
         {
+          id: "act:cm-source",
+          label: "color mode: source (picture colors)",
+          section: "Color",
+          keywords: "image webcam video original",
+          run: () => patch({ colorMode: "source" }),
+        },
+        {
           id: "act:share",
           label: "copy share link",
           keys: "L",
@@ -1060,6 +1266,13 @@ export default function App() {
           run: () => void startGif(),
         },
         {
+          id: "act:embed",
+          label: `save ${recDur}s animated HTML player (embed)`,
+          section: "Actions",
+          keywords: "embed website iframe html animation share",
+          run: () => void startEmbed(),
+        },
+        {
           id: "act:rec",
           label: recording ? "stop webm recording" : `record ${recDur}s webm`,
           keys: "V",
@@ -1073,7 +1286,37 @@ export default function App() {
           section: "Actions",
           run: pickMesh,
         },
+        {
+          id: "act:image",
+          label: "import image / video → ASCII",
+          keys: "I",
+          section: "Actions",
+          run: pickImage,
+        },
+        {
+          id: "act:audio",
+          label: audioActive ? "stop audio input" : "audio-reactive: listen to the mic",
+          keys: "U",
+          section: "Actions",
+          keywords: "microphone sound music beat spectrum",
+          run: () => void toggleAudio(),
+        },
+        {
+          id: "act:webcam",
+          label: "toggle live webcam",
+          keys: "W",
+          section: "Actions",
+          keywords: "camera video live",
+          run: () => void toggleWebcam(),
+        },
         { id: "act:savescene", label: "save scene snapshot", section: "Actions", run: saveScene },
+        {
+          id: "act:morph",
+          label: morphing ? "stop scene morph" : "morph between saved scenes",
+          section: "Actions",
+          keywords: "timeline tween animate loop scenes",
+          run: toggleMorph,
+        },
         {
           id: "act:newtheme",
           label: "shuffle a new custom theme",
@@ -1121,7 +1364,15 @@ export default function App() {
         if (!f) return;
         if (/\.json$/i.test(f.name) || f.type === "application/json") void importSceneFile(f);
         else if (/\.(stl|obj)$/i.test(f.name)) void importMeshFile(f);
-        else showFlash(`can't open "${f.name}" — drop a .json scene or an .stl / .obj mesh`);
+        else if (f.type.startsWith("image/") || /\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i.test(f.name))
+          void importImageFile(f);
+        else if (isVideoFile(f)) void importVideoFile(f);
+        else if (f.type.startsWith("audio/") || /\.(mp3|wav|ogg|oga|flac|m4a|aac)$/i.test(f.name))
+          void playAudioFile(f);
+        else
+          showFlash(
+            `can't open "${f.name}" — drop a .json scene, a mesh, an image, a video or audio`,
+          );
       }}
     >
       {/* hidden scene import input — triggered from the Scenes section */}
@@ -1147,6 +1398,20 @@ export default function App() {
         onChange={(e) => {
           const f = e.target.files?.[0];
           if (f) void importMeshFile(f);
+          e.target.value = "";
+        }}
+        aria-hidden="true"
+        tabIndex={-1}
+      />
+      {/* hidden image file input — triggered by the Shape-section button or the I key */}
+      <input
+        ref={imageInputRef}
+        type="file"
+        accept="image/*,video/*"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void (isVideoFile(f) ? importVideoFile(f) : importImageFile(f));
           e.target.value = "";
         }}
         aria-hidden="true"
@@ -1181,7 +1446,7 @@ export default function App() {
               className="rounded border px-4 py-2 text-[12px] uppercase tracking-[0.3em]"
               style={{ borderColor: accent, color: accent, textShadow: `0 0 12px ${accent}88` }}
             >
-              drop stl / obj
+              drop image · video · audio · mesh · scene
             </div>
           </div>
         )}
@@ -1450,6 +1715,19 @@ export default function App() {
                 )}
               </button>
             </div>
+            <button
+              onClick={() => void startEmbed()}
+              disabled={embedBusy}
+              title={`save a ${recDur}s self-contained animated .html player — embed it on any site`}
+              aria-label="save animated HTML player"
+              className={`${hbtn} disabled:opacity-40`}
+              style={{ borderColor: accent + "66" }}
+            >
+              <span className="hidden sm:inline">{embedBusy ? "embed…" : "embed"}</span>
+              <span aria-hidden="true" className="sm:hidden">
+                ⧉
+              </span>
+            </button>
             <Divider accent={accent} />
             <button
               onClick={() => void shareLink()}
@@ -1604,13 +1882,29 @@ export default function App() {
               title="Shape"
               icon="◆"
               right={
-                <button
-                  onClick={pickMesh}
-                  title="import an STL / OBJ mesh (M) — or drop it on the viewport"
-                  className="rounded border border-[var(--panel-chip)] px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-[var(--panel-dim)] transition-colors hover:border-[var(--panel-dim)] hover:text-[var(--panel-text)]"
-                >
-                  + import mesh
-                </button>
+                <span className="flex gap-1">
+                  <button
+                    onClick={() => void toggleWebcam()}
+                    title="live webcam as ASCII (W)"
+                    className="rounded border border-[var(--panel-chip)] px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-[var(--panel-dim)] transition-colors hover:border-[var(--panel-dim)] hover:text-[var(--panel-text)]"
+                  >
+                    + cam
+                  </button>
+                  <button
+                    onClick={pickImage}
+                    title="import an image or video as ASCII (I) — or drop it on the viewport"
+                    className="rounded border border-[var(--panel-chip)] px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-[var(--panel-dim)] transition-colors hover:border-[var(--panel-dim)] hover:text-[var(--panel-text)]"
+                  >
+                    + media
+                  </button>
+                  <button
+                    onClick={pickMesh}
+                    title="import an STL / OBJ mesh (M) — or drop it on the viewport"
+                    className="rounded border border-[var(--panel-chip)] px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-[var(--panel-dim)] transition-colors hover:border-[var(--panel-dim)] hover:text-[var(--panel-text)]"
+                  >
+                    + mesh
+                  </button>
+                </span>
               }
             >
               <input
@@ -1731,6 +2025,16 @@ export default function App() {
                   imported mesh active — meshes aren't persisted; re-import after a reload.
                 </p>
               )}
+              {entryId === IMAGE_ID && image && (
+                <p
+                  className="mt-2 rounded border border-dashed px-2 py-1 text-[10px] leading-snug"
+                  style={{ borderColor: accent, color: accent }}
+                >
+                  {image.animated ? "live source" : "imported image"} active — not persisted;
+                  re-import after a reload. Try color mode "source" and the edges / dither
+                  sliders.
+                </p>
+              )}
             </Section>
 
             {activeShape && activeShape.params.length > 0 && (
@@ -1839,36 +2143,25 @@ export default function App() {
                     />
                   </div>
                 )}
+                {textLit && (
+                  <label className="mb-2 block text-[10px] text-[var(--panel-dim)]">
+                    <span className="mb-1 block">text (new line = new row)</span>
+                    <textarea
+                      value={textLit.text}
+                      onChange={(e) =>
+                        editCode(
+                          code.replace(textLit.src, () => "const TEXT = " + JSON.stringify(e.target.value)),
+                        )
+                      }
+                      rows={Math.min(4, Math.max(2, textLit.text.split("\n").length))}
+                      spellCheck={false}
+                      className="w-full resize-y rounded border border-[var(--panel-line)] bg-[var(--panel-input)] p-2 font-mono text-[12px] uppercase text-[var(--panel-text)] outline-none transition-colors hover:border-[var(--panel-dim)] focus:border-current"
+                    />
+                  </label>
+                )}
                 <textarea
                   value={code}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    let nextDef = def;
-                    let nextId = curRef.current.entryId;
-                    if (def.id !== "custom") {
-                      nextId = "custom";
-                      nextDef = {
-                        ...def,
-                        id: "custom",
-                        name: "Custom " + def.name,
-                        description: "Edited surface",
-                      };
-                      setEntryId("custom");
-                      setDef(nextDef);
-                    }
-                    setCode(v);
-                    pushSnap(
-                      {
-                        entryId: nextId,
-                        def: nextDef,
-                        code: v,
-                        paramValues: curRef.current.paramValues,
-                        settings: curRef.current.settings,
-                      },
-                      "code",
-                      1500,
-                    );
-                  }}
+                  onChange={(e) => editCode(e.target.value)}
                   spellCheck={false}
                   rows={
                     isHeight
@@ -1961,6 +2254,12 @@ export default function App() {
               recDur={recDur}
               setRecDur={setRecDur}
             />
+            <AudioSection
+              settings={settings}
+              patch={patch}
+              audioActive={audioActive}
+              toggleAudio={() => void toggleAudio()}
+            />
             <ScenesSection
               scenes={scenes}
               sceneName={sceneName}
@@ -1970,6 +2269,12 @@ export default function App() {
               deleteScene={deleteScene}
               exportScene={exportScene}
               sceneInputRef={sceneInputRef}
+              morphing={morphing}
+              morphSec={morphSec}
+              setMorphSec={setMorphSec}
+              picked={picked}
+              togglePick={togglePick}
+              toggleMorph={toggleMorph}
               accent={accent}
             />
             <ThemeSection

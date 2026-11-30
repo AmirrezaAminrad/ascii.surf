@@ -2,7 +2,7 @@
   "name": "ascii-surf-cli",
   "description": "Terminal sibling of ascii.surf — live 3D ASCII rendering and one-shot frame export from the shared engine",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "type": "module",
   "author": "Amirreza Aminrad <amirrezaaminrad@gmail.com>",

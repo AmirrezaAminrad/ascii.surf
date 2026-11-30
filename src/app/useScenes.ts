@@ -9,6 +9,7 @@ import {
 } from "../state";
 import { THEMES, type Theme } from "../themes";
 import { MESH_ID } from "../engine/mesh";
+import { IMAGE_ID } from "../engine/image";
 import { entryId as entryIdOf, findEntry } from "../engine/registry";
 import { PRESETS } from "../engine/presets";
 import type { Params, SurfaceDef } from "../engine/types";
@@ -60,7 +61,7 @@ export function useScenes({
       settings: { ...st, themeName: st.theme.name },
       paramValues: pv,
     };
-    if (id === "custom" || id === MESH_ID || findEntry(id)?.tag === "code") {
+    if (id === "custom" || id === MESH_ID || id === IMAGE_ID || findEntry(id)?.tag === "code") {
       state.def = d;
       state.code = cd;
     }
@@ -81,61 +82,60 @@ export function useScenes({
     showFlash(`scene "${name}" saved`);
   };
 
+  /** A scene's full state, resolved against the registry — or null if it's unreadable. */
+  const resolveScene = (st: StoredStateV2): HistSnap | null => {
+    if (!st || st.v !== 2 || !st.settings) return null;
+    const theme = allThemesList.find((t) => t.name === st.settings.themeName) ?? THEMES[0];
+    const settings = { ...DEFAULT_SETTINGS, ...st.settings, theme } as ViewSettings;
+    const paramValues = sanitizeParamValues(st.paramValues);
+    const entry = findEntry(st.entryId);
+    if (entry && !(entry.tag === "native" && entry.shape.id === MESH_ID)) {
+      const code = entry.tag === "code";
+      return {
+        entryId: entryIdOf(entry),
+        def: code ? entry.def : curRef.current.def,
+        code: code ? entry.def.code : curRef.current.code,
+        paramValues,
+        settings,
+      };
+    }
+    if (st.def && typeof st.def.code === "string")
+      return {
+        entryId: "custom",
+        def: st.def,
+        code: st.code ?? st.def.code,
+        paramValues,
+        settings,
+      };
+    return {
+      entryId: PRESETS[0].id,
+      def: PRESETS[0],
+      code: PRESETS[0].code,
+      paramValues,
+      settings,
+    };
+  };
+
   const loadScene = (sc: Scene) => {
     const st = sc.state;
-    if (!st || st.v !== 2 || !st.settings) {
+    const snap = resolveScene(st);
+    if (!snap) {
       showFlash("unsupported scene version");
       return;
     }
-    const theme = allThemesList.find((t) => t.name === st.settings.themeName) ?? THEMES[0];
-    const nextSettings: ViewSettings = {
-      ...DEFAULT_SETTINGS,
-      ...st.settings,
-      theme,
-    } as ViewSettings;
-    const nextParams = sanitizeParamValues(st.paramValues);
-    let nextId: string;
-    let nextDef = curRef.current.def;
-    let nextCode = curRef.current.code;
     stopDemo();
-    atoms.setSettings(nextSettings);
-    atoms.setParamValues(nextParams);
-    const entry = findEntry(st.entryId);
-    if (entry && !(entry.tag === "native" && entry.shape.id === MESH_ID)) {
-      nextId = entryIdOf(entry);
-      atoms.setEntryId(nextId);
-      if (entry.tag === "code") {
-        nextDef = entry.def;
-        nextCode = entry.def.code;
-        atoms.setDef(entry.def);
-        atoms.setCode(entry.def.code);
-      }
-    } else if (st.def && typeof st.def.code === "string") {
-      nextId = "custom";
-      nextDef = st.def;
-      nextCode = st.code ?? st.def.code;
-      atoms.setEntryId("custom");
-      atoms.setDef(st.def);
-      atoms.setCode(nextCode);
-    } else {
-      nextId = PRESETS[0].id;
-      nextDef = PRESETS[0];
-      nextCode = PRESETS[0].code;
-      atoms.setEntryId(PRESETS[0].id);
-      atoms.setDef(PRESETS[0]);
-      atoms.setCode(PRESETS[0].code);
-    }
-    pushSnap(
-      {
-        entryId: nextId,
-        def: nextDef,
-        code: nextCode,
-        paramValues: nextParams,
-        settings: nextSettings,
-      },
-      "",
-    );
-    showFlash(`scene "${sc.name}" loaded`);
+    atoms.setSettings(snap.settings);
+    atoms.setParamValues(snap.paramValues);
+    atoms.setEntryId(snap.entryId);
+    atoms.setDef(snap.def);
+    atoms.setCode(snap.code);
+    pushSnap(snap, "");
+    // imported images / meshes live only in memory — the scene fell back to its code def
+    if (st.entryId === IMAGE_ID || st.entryId === MESH_ID)
+      showFlash(
+        `scene "${sc.name}" loaded — its imported ${st.entryId === IMAGE_ID ? "image" : "mesh"} isn't stored; re-import it`,
+      );
+    else showFlash(`scene "${sc.name}" loaded`);
   };
 
   const deleteScene = (name: string) => {
@@ -175,6 +175,7 @@ export function useScenes({
     sceneName,
     setSceneName,
     buildStoredState,
+    resolveScene,
     saveScene,
     loadScene,
     deleteScene,

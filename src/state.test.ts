@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeState, encodeState, sanitizeParamValues } from "./state";
+import { decodeState, encodeState, restoreFromEncoded, sanitizeParamValues } from "./state";
 import { clampZoom, ZOOM_MAX, ZOOM_MIN } from "./view";
 import { CHARSETS, PRESETS } from "./engine/presets";
 import type { Params } from "./engine/types";
@@ -34,6 +34,21 @@ describe("state codec", () => {
   it("returns null on malformed input", () => {
     expect(decodeState("not-base64!!!")).toBeNull();
     expect(decodeState("")).toBeNull();
+  });
+});
+
+describe("restoreFromEncoded", () => {
+  it("keeps the settings of a state saved while an imported image or mesh was active", () => {
+    for (const entryId of ["custom-image", "custom-mesh"]) {
+      const raw = encodeState({
+        v: 2,
+        entryId,
+        settings: { themeName: "Phosphor", zoom: 2.5 },
+      } as unknown as StoredState);
+      const r = restoreFromEncoded(raw);
+      expect(r?.entryId).toBe(PRESETS[0].id);
+      expect(r?.settings.zoom).toBe(2.5);
+    }
   });
 });
 

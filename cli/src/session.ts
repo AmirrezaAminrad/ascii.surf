@@ -51,6 +51,8 @@ export class RenderSession {
     jitter: 0,
     persistence: 0,
     fog: 0,
+    dither: 0,
+    edges: 0,
   } as RenderOptions;
 
   constructor(initialAngles?: Vec3) {
@@ -142,6 +144,8 @@ export class RenderSession {
     opt.jitter = s.jitter;
     opt.persistence = s.persistence;
     opt.fog = s.fog;
+    opt.dither = s.dither;
+    opt.edges = s.edges;
     opt.mouse = this.mouse;
 
     const res = renderFrame(r, opt);

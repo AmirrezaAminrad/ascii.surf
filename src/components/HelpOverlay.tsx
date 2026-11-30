@@ -25,6 +25,9 @@ const SHORTCUT_GROUPS: [string, [string[], string][]][] = [
       [["D"], "demo: cycle shapes in the category"],
       [["X"], "randomize shape + params + theme"],
       [["M"], "import STL / OBJ mesh — drop a .json to import a scene"],
+      [["I"], "import an image or video as ASCII — or drop one on the viewport"],
+      [["W"], "live webcam on / off"],
+      [["U"], "audio-reactive: mic on / off — or drop an audio file"],
     ],
   ],
   [

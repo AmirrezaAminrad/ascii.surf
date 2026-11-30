@@ -2,6 +2,9 @@
 
 [![CI](https://github.com/AmirrezaAminrad/ascii.surf/actions/workflows/ci.yml/badge.svg)](https://github.com/AmirrezaAminrad/ascii.surf/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-39ff6a.svg)](LICENSE)
+[![Live demo](https://img.shields.io/badge/demo-live-39ff6a.svg)](https://amirrezaaminrad.github.io/ascii.surf/)
+
+**▶ [Live demo — amirrezaaminrad.github.io/ascii.surf](https://amirrezaaminrad.github.io/ascii.surf/)**
 
 <p align="center">
   <img src="docs/media/torus-phosphor.gif" alt="A rotating torus rendered as green ASCII characters" width="520">
@@ -11,10 +14,11 @@ A real-time ASCII art renderer in the browser and in your terminal, inspired
 by Andy Sloane's [donut.c](https://www.a1k0n.net/2011/07/20/donut-math.html).
 Every frame is sampled into a character-cell z-buffer, so you can drag to
 rotate, scrub time, tune light and lens, and watch the characters re-flow at
-60 fps. 63 built-in shapes across surfaces, knots, polytopes, fractals,
+60 fps. 78 built-in shapes across surfaces, knots, polytopes, fractals,
 attractors, simulations, and shaders, each with live parameters you can edit
 as code. Style it with themes and character sets, then take the frame with
-you: PNG, GIF, SVG, WebM, plain text, or a shareable URL.
+you: PNG, GIF, SVG, WebM, plain text, an embeddable HTML player, or a
+shareable URL.
 
 ## The app
 
@@ -22,7 +26,7 @@ you: PNG, GIF, SVG, WebM, plain text, or a shareable URL.
   <img src="docs/media/web-main.png" alt="The ascii.surf web app: a green phosphor torus with the shape picker panel on the right" width="960">
 </p>
 
-Open `Ctrl+K` and fuzzy-jump to any of the 111 commands — shapes, themes,
+Open `Ctrl+K` and fuzzy-jump to any of the 130-odd commands — shapes, themes,
 charsets, exports, and actions:
 
 <p align="center">
@@ -70,7 +74,8 @@ The scene boots in with a falling-rain intro:
 ## Themes
 
 12 phosphor-inspired themes, plus a built-in editor for your own, 7 character
-sets, and three color modes — with smooth crossfades between all of them:
+sets, and four color modes (theme ramp, rainbow, plasma, and an imported
+picture's own colors) — with smooth crossfades between all of them:
 
 <p align="center">
   <img src="docs/media/themes-grid.png" alt="A grid of all twelve themes rendering the same torus" width="960">
@@ -78,11 +83,16 @@ sets, and three color modes — with smooth crossfades between all of them:
 
 ## Highlights
 
-- **63 shapes, 6 categories** — Surfaces, Knots, Polytopes, Fractals,
+- **78 shapes, 6 categories** — Surfaces, Knots, Polytopes, Fractals,
   Simulations, and Shaders: torus, Klein bottle, trefoil and Lissajous knots,
   the Platonic solids and a tesseract, Menger sponge, Julia sets, Barnsley
   fern, Clifford and De Jong attractors, the Hopf fibration, Lorenz, boids,
-  reaction–diffusion, and more.
+  reaction–diffusion, and more. The shader presets add a jellyfish, a
+  fly-through ASCII city, feedback fire, a banded planet lit by the pointer,
+  sonar pings, a tide, fanned glyph streams, terminal rain and a glyph pour, plus
+  four headline text effects (Glyph Lottery, Cipher Reveal, Gravity Letters,
+  Typographic Wall). Sim code can now write explicit glyphs per cell and lay
+  text out in big block letters with `env.textMask(text, cols, rows, aspect)`.
 - **Interactive pointer effects** — a liquid ripple sheet you can drop and
   stir, a FLIP-style ASCII fluid tank, a fading cursor trail, flowing noise
   waves, and a field of glassy glyph tiles; they all follow the pointer in
@@ -103,9 +113,54 @@ sets, and three color modes — with smooth crossfades between all of them:
 - **Command palette** — `Ctrl+K` fuzzy-searches every shape, theme, charset,
   and action.
 - **Mesh import** — drop in an `.stl` or `.obj` file and see it as ASCII.
+- **Image, video and webcam** — drop any picture (PNG, JPEG, WebP, SVG, …) or
+  video (MP4, WebM, …) on the viewport, press `I` to pick one, or `W` for the
+  live webcam: every cell samples its brightness, with contrast, brightness,
+  gamma and invert controls. Transparent pixels stay empty, videos loop and
+  follow pause. The **source** color mode paints each glyph in the picture's
+  own color (canvas, PNG/GIF/WebM, SVG, ANSI and HTML exports alike).
+
+  <p align="center"><img src="docs/media/image-sunset.png" alt="A sunset picture imported as ASCII: on the left in the picture's own colors, on the right in the Amber theme ramp" width="760"></p>
+
+- **Audio-reactive** — press `U` for the microphone or drop an audio file:
+  the bass kicks the zoom (tunable pulse), shader code reads `audio.level`,
+  `.bass`, `.mid`, `.high` and 16 `.bands`, and sims read `env.audio`. The
+  Spectrum shader is a ready-made equalizer.
+
+  <p align="center"><img src="docs/media/spectrum-audio.gif" alt="The Spectrum shader: sixteen equalizer bars pumping to a beat" width="420"><br><sub>Spectrum, driven here by a synthetic 120 bpm signal</sub></p>
+
+- **Text Banner** — your own words in big block letters, rippling like a flag.
+  Every text preset (Banner, Glyph Lottery, Cipher Reveal, Gravity Letters)
+  gets a plain text box above its code.
+
+  <p align="center">
+    <table>
+      <tr>
+        <td align="center"><img src="docs/media/text-banner.gif" alt="ASCII SURF in big block letters rippling like a flag" width="380"><br><sub><b>Text Banner · Vapor</b></sub></td>
+        <td align="center"><img src="docs/media/glyph-lottery.gif" alt="Headline letters spinning like slot reels and locking in" width="380"><br><sub><b>Glyph Lottery · Amber</b></sub></td>
+      </tr>
+    </table>
+  </p>
+
+- **Scene morph** — save two or more scenes and press ▶ morph: the view loops
+  through them, resting on each, then tweening camera, light, theme colors and
+  parameters into the next (a different shape swaps mid-tween under the
+  dissolve). Pick scenes with ◆; record the loop with `V` or `E`.
+
+  <p align="center"><img src="docs/media/scene-morph.gif" alt="A torus knot morphing between three saved scenes: Ice, Ember and Ultraviolet themes with different zoom and light" width="420"></p>
+
+- **Edge glyphs and dither** — two screen-space passes that work on every
+  shape: edge glyphs trace luminance edges with `| / - \` (the "games into
+  text" trick), and ordered Bayer dither breaks gradients into 8 down to 2
+  glyph bands for the crosshatched dither look.
+
+  <p align="center"><img src="docs/media/edges-dither.png" alt="The Klein bottle three ways: plain, with edge glyphs outlining it, and with Bayer dither" width="900"></p>
+
 - **Everything exports** — PNG (optionally transparent), SVG, plain text,
   animated GIF, WebM screen recording, plus one-click clipboard copies of the
-  raw frame or ANSI-escaped text.
+  raw frame or ANSI-escaped text. **embed** saves a self-contained animated
+  `.html` player (gzipped frames, no engine, no network) to drop on any site
+  or into an `<iframe>`.
 - **Shareable state** — the whole scene (shape, parameters, camera, theme)
   round-trips through a base64url URL. Undo/redo is built in.
 
@@ -120,7 +175,7 @@ pipe-friendly frame exporter.
 
 ```bash
 npm run cli                              # live: orbit with keys, mouse, wheel
-npm run cli -- --shape lorenz            # pick any of the 63 shapes
+npm run cli -- --shape lorenz            # pick any of the 78 shapes
 npm run cli -- --once --no-color         # one plain-text frame → pipes & files
 npm run cli -- --shape 1 --once --format svg --out torus.svg
 npm run cli -- --list shapes             # index / id / name of every shape
@@ -140,7 +195,9 @@ npm run typecheck # tsc --noEmit (app + cli)
 ```
 
 Requires Node 20+. CI runs typecheck, tests, and the production build on every
-push and pull request.
+push and pull request; every push to `main` also redeploys the
+[live demo](https://amirrezaaminrad.github.io/ascii.surf/) to GitHub Pages
+(`.github/workflows/pages.yml`).
 
 ## Keyboard shortcuts
 
@@ -164,6 +221,9 @@ push and pull request.
 | `p` / `s` / `t`     | export PNG / SVG / TXT                      |
 | `e` / `v`           | export GIF / record WebM                    |
 | `m`                 | import mesh (STL/OBJ)                       |
+| `i`                 | import an image or video as ASCII           |
+| `w`                 | live webcam on / off                        |
+| `u`                 | audio-reactive mic on / off                 |
 | `l`                 | copy share link                             |
 | `?`                 | help overlay                                |
 | `Esc`               | dismiss overlay                             |
@@ -205,10 +265,14 @@ src/
     useHistory.ts       undo/redo journal
     useDemoMode.ts      shape cycling
     useRecorder.ts      WebM recording + GIF export
+    useEmbed.ts         embed export: frames → self-contained .html player
     useScenes.ts        named state snapshots
+    useMorph.ts         scene morph: loop + tween between saved scenes
     useCustomThemes.ts  user-built theme CRUD
     usePanelResize.ts   side-panel drag resize
     useShortcuts.ts     global keyboard map
+    imageSource.ts      image / video / webcam decode → cell-grid sampler
+    audio.ts            mic / audio-file analyser → engine liveAudio
   components/
     AsciiView.tsx       canvas viewport: render loop, zoom, crossfades
     Controls.tsx        panel primitives (Section, Slider, Switch, …)
@@ -223,11 +287,14 @@ src/
     types.ts            shape/model types and code-gen helpers
     math.ts             RK4, tube sweep, noise, PRNG
     mesh.ts             STL/OBJ import
-    presets.ts          the 13 editable code presets + charsets
+    image.ts            image-source shape + per-cell source colors (DOM-free)
+    textmask.ts         5×7 block-letter layout for text effects
+    presets.ts          the 13 editable code presets, 19 shader presets + charsets
     registry.ts         the full shape list and lookup
     exports.ts          frame → text/ANSI/HTML/SVG builders and palettes
+    player.ts           embeddable HTML player: frame packing + page template
     shapes/             native shapes by category
-  view.ts               shared view math: zoom clamp, home orbit, idle-skip signature
+  view.ts               shared view math: zoom clamp, home orbit, idle-skip signature, morph lerp
 cli/                    terminal sibling of the web app (see cli/README.md)
 docs/                   rendering-pipeline.md + .svg, media/ (screenshots & gifs)
 tools/capture/          screenshot and gif capture scripts for docs/media

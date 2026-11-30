@@ -1,6 +1,6 @@
 # ascii-surf — the terminal CLI
 
-The [ascii.surf](../README.md) engine in your terminal: the same 63 shapes,
+The [ascii.surf](../README.md) engine in your terminal: the same 78 shapes,
 z-buffer renderer, themes, charsets, and share-link states, driven by keys and
 mouse instead of React. Two modes:
 
@@ -29,7 +29,7 @@ npm run cli -- --once --no-color                   # plain text → pipes, files
 npm run cli -- --shape 1 --once --format ansi --out torus.ans
 npm run cli -- --shape 1 --once --format svg --out torus.svg
 npm run cli -- --shape metaballs --warmup 120      # develop a simulation first
-npm run cli -- --list shapes                       # index / id / name of all 63
+npm run cli -- --list shapes                       # index / id / name of all 78
 npm run cli -- --list themes                       # or charsets
 ```
 
@@ -42,11 +42,13 @@ the shape's range) · `--state <base64url>` (a web share link's `#s=` payload)
 View: `--cols` `--rows` (default: terminal size, or 100×40 piped) · `--zoom`
 `--angle x,y,z` · `--spin x,y,z` / `--no-spin` · `--speed` · `--fov`
 `--cam-dist` · `--ortho` · `--light x,y,z` · `--ambient` `--diffuse`
-`--specular` `--shininess` · `--point-size` `--jitter` `--persistence` `--fog`
+`--specular` `--shininess` · `--point-size` `--jitter` `--persistence` `--fog` · `--dither` `--edges`
 · `--samples` `--samples-v` · `--aspect` (cell height/width, default 2)
 
 Style: `--theme <name>` · `--charset <name|glyphs>` · `--color
-ramp|rainbow|plasma` · `--bg` / `--no-bg` · `--no-color`
+ramp|rainbow|plasma` · `--bg` / `--no-bg` · `--no-color` (the web app's
+`source` picture-color mode has no picture here, so a `--state` carrying it
+renders with the ramp)
 
 Live: `--fps` (default 30) · `--mouse x,y` (fixed pointer for shaders) ·
 `--pointer-auto` (sweep the pointer for you) · `--debug` (status line)
@@ -65,7 +67,7 @@ Meta: `--help` · `--version`
 | arrows / `h j k l` | orbit                            |
 | `+` / `-`          | zoom                             |
 | `1`–`9`            | load preset shape                |
-| `n` / `p`          | next / previous shape (all 63)   |
+| `n` / `p`          | next / previous shape (all 78)   |
 | `t` / `c` / `m`    | theme / charset / color mode     |
 | `o`                | perspective ⇄ ortho              |
 | `r`                | reset view                       |

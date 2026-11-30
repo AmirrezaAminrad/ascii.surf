@@ -30,41 +30,51 @@
   <rect x="40" y="110" width="1520" height="102" rx="10" fill="#0d1310" stroke="#7fb8a0" stroke-opacity="0.45" stroke-width="1.2"/>
   <text x="56" y="132" font-size="12" font-weight="bold" letter-spacing="1.5" fill="#7fb8a0">INPUTS</text>
   <g stroke="#7fb8a0" stroke-opacity="0.8" stroke-width="1.3" fill="#101815">
-    <rect x="64"   y="144" width="275" height="58" rx="6"/>
-    <rect x="363"  y="144" width="275" height="58" rx="6"/>
-    <rect x="662"  y="144" width="275" height="58" rx="6"/>
-    <rect x="961"  y="144" width="275" height="58" rx="6"/>
-    <rect x="1260" y="144" width="275" height="58" rx="6"/>
+    <rect x="64"   y="144" width="195" height="58" rx="6"/>
+    <rect x="277"  y="144" width="195" height="58" rx="6"/>
+    <rect x="490"  y="144" width="195" height="58" rx="6"/>
+    <rect x="703"  y="144" width="195" height="58" rx="6"/>
+    <rect x="916"  y="144" width="195" height="58" rx="6"/>
+    <rect x="1129" y="144" width="195" height="58" rx="6"/>
+    <rect x="1342" y="144" width="195" height="58" rx="6"/>
   </g>
   <g font-size="12.5" font-weight="bold" fill="#e7f6ec">
-    <text x="76"   y="163">Shape registry</text>
-    <text x="375"  y="163">Live code surfaces</text>
-    <text x="674"  y="163">ViewSettings + share state</text>
-    <text x="973"  y="163">Pointer · wheel · keys</text>
-    <text x="1272" y="163">STL / OBJ import</text>
+    <text x="74"   y="163">Shape registry</text>
+    <text x="287"  y="163">Live code surfaces</text>
+    <text x="500"  y="163">Settings + share state</text>
+    <text x="713"  y="163">Pointer · wheel · keys</text>
+    <text x="926"  y="163">STL / OBJ import</text>
+    <text x="1139" y="163">Image · video · webcam</text>
+    <text x="1352" y="163">Mic / audio file</text>
   </g>
   <g font-size="10.5" fill="#93bda3">
-    <text x="76"   y="179">63 shapes · 6 categories</text>
-    <text x="375"  y="179">compileSurface() · 250 ms debounce</text>
-    <text x="674"  y="179">localStorage · base64url #s=</text>
-    <text x="973"  y="179">plain refs — never React state</text>
-    <text x="1272" y="179">parse → point-sampling shape</text>
+    <text x="74"   y="179">78 shapes · 6 categories</text>
+    <text x="287"  y="179">compileSurface() · 250 ms</text>
+    <text x="500"  y="179">localStorage · base64url #s=</text>
+    <text x="713"  y="179">plain refs, not React state</text>
+    <text x="926"  y="179">parse → point-sampling shape</text>
+    <text x="1139" y="179">cell-grid sampler · sourceRgb</text>
+    <text x="1352" y="179">analyser → liveAudio</text>
   </g>
   <g font-size="10" fill="#6f9781">
-    <text x="76"   y="194">src/engine/registry.ts</text>
-    <text x="375"  y="194">src/engine/renderer.ts</text>
-    <text x="674"  y="194">src/state.ts</text>
-    <text x="973"  y="194">src/components/AsciiView.tsx</text>
-    <text x="1272" y="194">src/engine/mesh.ts</text>
+    <text x="74"   y="194">src/engine/registry.ts</text>
+    <text x="287"  y="194">src/engine/renderer.ts</text>
+    <text x="500"  y="194">src/state.ts</text>
+    <text x="713"  y="194">src/components/AsciiView.tsx</text>
+    <text x="926"  y="194">src/engine/mesh.ts</text>
+    <text x="1139" y="194">src/app/imageSource.ts</text>
+    <text x="1352" y="194">src/app/audio.ts</text>
   </g>
-  <!-- collector: five inputs converge into the loop -->
+  <!-- collector: seven inputs converge into the loop -->
   <g stroke="#4e7d62" stroke-width="1.5" fill="none">
-    <path d="M 202 202 L 202 220"/>
-    <path d="M 500 202 L 500 220"/>
+    <path d="M 161 202 L 161 220"/>
+    <path d="M 374 202 L 374 220"/>
+    <path d="M 587 202 L 587 220"/>
     <path d="M 800 202 L 800 220"/>
-    <path d="M 1098 202 L 1098 220"/>
-    <path d="M 1398 202 L 1398 220"/>
-    <path d="M 202 220 L 1398 220"/>
+    <path d="M 1013 202 L 1013 220"/>
+    <path d="M 1226 202 L 1226 220"/>
+    <path d="M 1439 202 L 1439 220"/>
+    <path d="M 161 220 L 1439 220"/>
     <path d="M 800 220 L 800 234" marker-end="url(#arr)"/>
   </g>
 
@@ -191,9 +201,10 @@
   <text x="732" y="675" font-size="10.5" fill="#93bda3">dst[i] = max(lum[i], src[i]·p)</text>
   <text x="732" y="690" font-size="10.5" fill="#93bda3">heads crisp · tails decay</text>
   <rect x="720" y="730" width="300" height="72" rx="6" fill="#101815" stroke="#ffd166" stroke-opacity="0.8" stroke-width="1.3"/>
-  <text x="732" y="750" font-size="12.5" font-weight="bold" fill="#e7f6ec">charsFromLum()</text>
-  <text x="732" y="767" font-size="10.5" fill="#93bda3">lum → charset ramp glyph rows</text>
-  <text x="732" y="782" font-size="10.5" fill="#93bda3">hash-dithered charset crossfade</text>
+  <text x="732" y="750" font-size="12.5" font-weight="bold" fill="#e7f6ec">charsFromLum() + stylize</text>
+  <text x="732" y="767" font-size="10.5" fill="#93bda3">ditherLum (Bayer) → charset ramp rows</text>
+  <text x="732" y="782" font-size="10.5" fill="#93bda3">applyEdges | / - \ (pre-dither lum)</text>
+  <text x="732" y="797" font-size="10.5" fill="#93bda3">applyGlyphs: explicit sim glyphs win</text>
 
   <!-- column D: result -->
   <rect x="1080" y="460" width="460" height="72" rx="6" fill="#101815" stroke="#ffd166" stroke-opacity="0.55" stroke-width="1.1" stroke-dasharray="5 3"/>
@@ -203,7 +214,13 @@
   <rect x="1080" y="560" width="460" height="80" rx="6" fill="#101815" stroke="#ffd166" stroke-opacity="0.8" stroke-width="1.3"/>
   <text x="1092" y="580" font-size="12.5" font-weight="bold" fill="#e7f6ec">RenderResult</text>
   <text x="1092" y="600" font-size="10.5" fill="#93bda3">{ chars: string[], lum: Float32Array }</text>
-  <text x="1092" y="615" font-size="10.5" fill="#93bda3">points · thrown · firstError · static</text>
+  <text x="1092" y="615" font-size="10.5" fill="#93bda3">points · thrown · firstError · static · glyphs</text>
+
+  <!-- shared live objects, read in place (not in RenderOptions) -->
+  <rect x="1340" y="664" width="200" height="60" rx="6" fill="#101815" stroke="#ffd166" stroke-opacity="0.55" stroke-width="1.1" stroke-dasharray="5 3"/>
+  <text x="1352" y="684" font-size="12.5" font-weight="bold" fill="#e7f6ec">liveAudio · sourceRgb</text>
+  <text x="1352" y="701" font-size="10.5" fill="#93bda3">shared, read in place</text>
+  <text x="1352" y="715" font-size="10.5" fill="#93bda3">audio · env.audio · source</text>
 
   <!-- engine internal arrows -->
   <g stroke="#4e7d62" stroke-width="1.5" fill="none">
@@ -229,7 +246,7 @@
   <text x="76" y="964" font-size="10.5" fill="#93bda3">a monospace font advances spaces identically; blank rows skipped</text>
   <rect x="800" y="926" width="440" height="50" rx="6" fill="#101815" stroke="#6fc3ff" stroke-opacity="0.8" stroke-width="1.3"/>
   <text x="812" y="946" font-size="12.5" font-weight="bold" fill="#e7f6ec">colored — run-length glyph runs</text>
-  <text x="812" y="964" font-size="10.5" fill="#93bda3">32-step palette · glow shadow · plasma rebuilt per frame</text>
+  <text x="812" y="964" font-size="10.5" fill="#93bda3">32-step palette · glow · plasma per frame · source rgb</text>
   <rect x="1280" y="926" width="260" height="50" rx="6" fill="#101815" stroke="#6fc3ff" stroke-opacity="0.8" stroke-width="1.3"/>
   <text x="1292" y="946" font-size="12.5" font-weight="bold" fill="#e7f6ec">stats → external store</text>
   <text x="1292" y="964" font-size="10.5" fill="#93bda3">EMA timings every 250 ms</text>
@@ -242,22 +259,25 @@
   <rect x="40" y="1020" width="1520" height="90" rx="10" fill="#0d1310" stroke="#c792ea" stroke-opacity="0.45" stroke-width="1.2"/>
   <text x="56" y="1044" font-size="12" font-weight="bold" letter-spacing="1.5" fill="#c792ea">OUTPUTS</text>
   <g stroke="#c792ea" stroke-opacity="0.8" stroke-width="1.3" fill="#101815">
-    <rect x="64"   y="1056" width="316" height="40" rx="6"/>
-    <rect x="420"  y="1056" width="340" height="40" rx="6"/>
-    <rect x="800"  y="1056" width="320" height="40" rx="6"/>
-    <rect x="1160" y="1056" width="380" height="40" rx="6"/>
+    <rect x="64"   y="1056" width="280" height="40" rx="6"/>
+    <rect x="362"  y="1056" width="280" height="40" rx="6"/>
+    <rect x="660"  y="1056" width="280" height="40" rx="6"/>
+    <rect x="958"  y="1056" width="280" height="40" rx="6"/>
+    <rect x="1256" y="1056" width="280" height="40" rx="6"/>
   </g>
   <g font-size="12.5" font-weight="bold" fill="#e7f6ec">
     <text x="76"   y="1073">screen</text>
-    <text x="432"  y="1073">file exports</text>
-    <text x="812"  y="1073">recorder</text>
-    <text x="1172" y="1073">clipboard</text>
+    <text x="374"  y="1073">file exports</text>
+    <text x="672"  y="1073">recorder</text>
+    <text x="970"  y="1073">embed player</text>
+    <text x="1268" y="1073">clipboard</text>
   </g>
   <g font-size="10.5" fill="#93bda3">
     <text x="76"   y="1089">the canvas you watch</text>
-    <text x="432"  y="1089">TXT · ANSI · HTML · SVG (exports.ts) · PNG</text>
-    <text x="812"  y="1089">GIF (15 fps · gifenc) · WebM (captureStream)</text>
-    <text x="1172" y="1089">raw frame · ANSI text</text>
+    <text x="374"  y="1089">TXT · ANSI · HTML · SVG · PNG</text>
+    <text x="672"  y="1089">GIF 15 fps (gifenc) · WebM</text>
+    <text x="970"  y="1089">frames + colors → gzip → .html</text>
+    <text x="1268" y="1089">raw frame · ANSI text</text>
   </g>
 
   <!-- ===================== lane 6: cli ===================== -->

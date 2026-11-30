@@ -132,7 +132,10 @@ export async function runLive(scene: Scene, opts: CliOptions): Promise<void> {
         break;
       case "m":
         settings.colorMode =
-          COLOR_MODES[(COLOR_MODES.indexOf(settings.colorMode) + 1) % COLOR_MODES.length];
+          COLOR_MODES[
+            (COLOR_MODES.indexOf(settings.colorMode as (typeof COLOR_MODES)[number]) + 1) %
+              COLOR_MODES.length
+          ]; // "source" (web-only picture colors) is -1 here, so it cycles to "ramp"
         break;
       case "f":
         settings.fog = settings.fog > 0 ? 0 : 0.6;

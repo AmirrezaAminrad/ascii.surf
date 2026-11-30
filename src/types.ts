@@ -30,12 +30,15 @@ export interface ViewSettings {
   jitter: number; // 0..1 deterministic sample dither
   persistence: number; // 0..0.95 phosphor afterglow (screen-level trail mix)
   fog: number; // 0..1 depth fog: dim points farther from the camera
+  dither: number; // 0..1 ordered (Bayer) dither of the glyph ramp (0 = off)
+  edges: number; // 0..1 edge glyphs | / - \ along luminance edges (0 = off)
   debug: boolean; // extended readout in the status bar
   demoDwell: number; // demo-mode seconds per shape
   gridOverlay: boolean; // faint character-cell grid overlay
   pngScale: number; // PNG export upscaling: 1 | 2 | 3
   pngTransparent: boolean; // strip the background from PNG exports
-  colorMode: ColorMode; // luminance → color mapping: theme ramp, spectral rainbow, animated plasma
+  colorMode: ColorMode; // luminance → color mapping: theme ramp, spectral rainbow, animated plasma, picture source
+  audioPulse: number; // 0..1 how hard the bass kicks the zoom while audio input is on
 }
 
 export interface ViewApi {

@@ -165,7 +165,15 @@ export interface Sim {
   /** `pointer` is the live viewport pointer (same mutable object every frame). */
   step(dt: number, time: number, out: PointFrame, pointer?: Pointer): void;
   /** When present the sim renders as a 2D luminance field (cols*rows, -1 = empty). */
-  planar?(cols: number, rows: number, aspect: number, out: Float32Array, pointer?: Pointer): void;
+  planar?(
+    cols: number,
+    rows: number,
+    aspect: number,
+    out: Float32Array,
+    pointer?: Pointer,
+    /** Explicit glyph per cell (UTF-16 code, 0 = use the charset ramp), cleared every frame. */
+    glyphs?: Uint16Array,
+  ): void;
 }
 
 /**

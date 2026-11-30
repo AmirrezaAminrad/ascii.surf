@@ -266,11 +266,11 @@ export function ViewSections({
         />
         <div className="mb-1 text-[11px] text-[var(--panel-dim)]">color mode</div>
         <Segmented
-          options={["ramp", "rainbow", "plasma"]}
+          options={["ramp", "rainbow", "plasma", "source"]}
           value={settings.colorMode}
           onChange={(k) => patch({ colorMode: k as ColorMode })}
           label="color mode"
-          cols={3}
+          cols={4}
         />
         <Slider
           label="samples u (width)"
@@ -326,6 +326,24 @@ export function ViewSections({
           max={0.95}
           step={0.05}
           onChange={(v) => patch({ persistence: v })}
+          fmt={(v) => (v === 0 ? "off" : Math.round(v * 100) + "%")}
+        />
+        <Slider
+          label="dither"
+          value={settings.dither}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v) => patch({ dither: v })}
+          fmt={(v) => (v === 0 ? "off" : Math.round(7 - 6 * v) + 1 + " bands")}
+        />
+        <Slider
+          label="edge glyphs"
+          value={settings.edges}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v) => patch({ edges: v })}
           fmt={(v) => (v === 0 ? "off" : Math.round(v * 100) + "%")}
         />
         <div className="mb-1 mt-1 border-t border-[var(--panel-line)] pt-2 text-[11px] text-[var(--panel-dim)]">
@@ -395,6 +413,51 @@ export function ViewSections({
   );
 }
 
+export function AudioSection({
+  settings,
+  patch,
+  audioActive,
+  toggleAudio,
+}: {
+  settings: ViewSettings;
+  patch: Patch;
+  audioActive: boolean;
+  toggleAudio: () => void;
+}) {
+  return (
+    <Section
+      title="Audio"
+      icon="♪"
+      right={
+        <button
+          onClick={toggleAudio}
+          aria-pressed={audioActive}
+          title="react to the microphone (U) — or drop an audio file on the viewport"
+          className="rounded border border-[var(--panel-chip)] px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-[var(--panel-dim)] transition-colors hover:border-[var(--panel-dim)] hover:text-[var(--panel-text)]"
+          style={audioActive ? { borderColor: "var(--acc)", color: "var(--acc)" } : undefined}
+        >
+          {audioActive ? "■ stop" : "● mic"}
+        </button>
+      }
+    >
+      <Slider
+        label="bass → zoom pulse"
+        value={settings.audioPulse}
+        min={0}
+        max={1}
+        step={0.05}
+        onChange={(v) => patch({ audioPulse: v })}
+        fmt={(v) => (v === 0 ? "off" : Math.round(v * 100) + "%")}
+      />
+      <p className="text-[10px] leading-snug text-[var(--panel-dimmer)]">
+        Mic or a dropped audio file. Shader code reads <code>audio.level</code>, <code>.bass</code>,{" "}
+        <code>.mid</code>, <code>.high</code> and <code>.bands[0..15]</code>; sims read{" "}
+        <code>env.audio</code>. Try the Spectrum shader.
+      </p>
+    </Section>
+  );
+}
+
 export function ScenesSection({
   scenes,
   sceneName,
@@ -405,7 +468,19 @@ export function ScenesSection({
   exportScene,
   sceneInputRef,
   accent,
+  morphing,
+  morphSec,
+  setMorphSec,
+  picked,
+  togglePick,
+  toggleMorph,
 }: {
+  morphing: boolean;
+  morphSec: number;
+  setMorphSec: (v: number) => void;
+  picked: Set<string>;
+  togglePick: (name: string) => void;
+  toggleMorph: () => void;
   scenes: Scene[];
   sceneName: string;
   setSceneName: (v: string) => void;
@@ -421,13 +496,24 @@ export function ScenesSection({
       title="Scenes"
       icon="⚑"
       right={
-        <button
-          onClick={() => sceneInputRef.current?.click()}
-          title="load a scene from a .json file"
-          className="rounded border border-[var(--panel-chip)] px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-[var(--panel-dim)] transition-colors hover:border-[var(--panel-dim)] hover:text-[var(--panel-text)]"
-        >
-          import
-        </button>
+        <span className="flex gap-1">
+          <button
+            onClick={toggleMorph}
+            aria-pressed={morphing}
+            title="loop through saved scenes, tweening view, light, theme and params (◆ picks which)"
+            className="rounded border border-[var(--panel-chip)] px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-[var(--panel-dim)] transition-colors hover:border-[var(--panel-dim)] hover:text-[var(--panel-text)]"
+            style={morphing ? { borderColor: "var(--acc)", color: "var(--acc)" } : undefined}
+          >
+            {morphing ? "■ stop" : "▶ morph"}
+          </button>
+          <button
+            onClick={() => sceneInputRef.current?.click()}
+            title="load a scene from a .json file"
+            className="rounded border border-[var(--panel-chip)] px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-[var(--panel-dim)] transition-colors hover:border-[var(--panel-dim)] hover:text-[var(--panel-text)]"
+          >
+            import
+          </button>
+        </span>
       }
     >
       <div className="flex gap-1">
@@ -450,6 +536,19 @@ export function ScenesSection({
           save
         </button>
       </div>
+      {scenes.length > 1 && (
+        <div className="mt-2">
+          <Slider
+            label="morph: seconds per scene"
+            value={morphSec}
+            min={1}
+            max={15}
+            step={0.5}
+            onChange={setMorphSec}
+            fmt={(v) => v + "s"}
+          />
+        </div>
+      )}
       {scenes.length > 0 ? (
         <div className="mt-2 flex flex-col gap-0.5">
           {scenes.map((sc) => (
@@ -461,6 +560,20 @@ export function ScenesSection({
                 aria-hidden="true"
                 className="absolute left-0 top-1/2 h-3 w-0.5 -translate-y-1/2 rounded-full bg-[var(--acc)] opacity-0 shadow-[0_0_6px_var(--acc)] transition-opacity duration-150 group-hover:opacity-80"
               />
+              <button
+                onClick={() => togglePick(sc.name)}
+                aria-pressed={picked.has(sc.name)}
+                aria-label={`${picked.has(sc.name) ? "remove" : "add"} "${sc.name}" ${picked.has(sc.name) ? "from" : "to"} the morph loop`}
+                title={
+                  picked.has(sc.name)
+                    ? "in the morph loop"
+                    : "add to the morph loop (none picked = all)"
+                }
+                className="text-[9px] leading-none text-[var(--panel-dim)] transition-colors hover:text-[var(--acc)]"
+                style={picked.has(sc.name) ? { color: "var(--acc)" } : undefined}
+              >
+                {picked.has(sc.name) ? "◆" : "◇"}
+              </button>
               <button
                 onClick={() => loadScene(sc)}
                 className="min-w-0 flex-1 truncate text-left text-[var(--panel-text)] transition-colors hover:text-[var(--acc)]"

@@ -1,8 +1,8 @@
 {
   "name": "ascii.surf",
-  "description": "Real-time 3D ASCII art renderer — 63 shapes sampled into a character-cell z-buffer, in the spirit of donut.c",
+  "description": "Real-time 3D ASCII art renderer — 78 shapes sampled into a character-cell z-buffer, in the spirit of donut.c",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "type": "module",
   "author": "Amirreza Aminrad <amirrezaaminrad@gmail.com>",

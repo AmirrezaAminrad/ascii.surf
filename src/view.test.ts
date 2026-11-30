@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { viewSig } from "./view";
+import { lerpParams, lerpSettings, viewSig } from "./view";
 import type { ViewSettings } from "./types";
 import { THEMES } from "./themes";
 
@@ -30,12 +30,15 @@ const SETTINGS: ViewSettings = {
   jitter: 0,
   persistence: 0,
   fog: 0,
+  dither: 0,
+  edges: 0,
   debug: false,
   demoDwell: 8,
   gridOverlay: false,
   pngScale: 1,
   pngTransparent: false,
   colorMode: "ramp",
+  audioPulse: 0.5,
 };
 
 const ANGLES: [number, number, number] = [0.6, 0.4, 0];
@@ -93,6 +96,12 @@ describe("viewSig (idle-skip frame signature)", () => {
         s.fog = 0.3;
       },
       (s) => {
+        s.dither = 0.5;
+      },
+      (s) => {
+        s.edges = 0.5;
+      },
+      (s) => {
         s.samples = 128;
       },
       (s) => {
@@ -126,5 +135,48 @@ describe("viewSig (idle-skip frame signature)", () => {
     // time-advance inputs (speed/paused) only matter for non-static geometry,
     // which the separate static-geometry gate covers
     expect(sig(s)).toBe(sig());
+  });
+});
+
+describe("lerpSettings / lerpParams (scene morph)", () => {
+  const b: ViewSettings = {
+    ...SETTINGS,
+    zoom: 3,
+    fontSize: 20,
+    samples: 201,
+    charset: "01",
+    light: [1, 1, 1],
+    theme: { ...THEMES[1] },
+  };
+  const a: ViewSettings = { ...SETTINGS, zoom: 1, samples: 100, theme: { ...THEMES[0] } };
+
+  it("returns each end's own values at t = 0 and 1", () => {
+    expect(lerpSettings(a, b, 0).theme).toBe(a.theme);
+    expect(lerpSettings(a, b, 1).theme).toBe(b.theme);
+    expect(lerpSettings(a, b, 1).zoom).toBe(3);
+  });
+
+  it("blends numbers and colors, rounds ints, snaps discrete fields at the midpoint", () => {
+    const m = lerpSettings(a, b, 0.25);
+    expect(m.zoom).toBeCloseTo(1.5);
+    expect(m.samples).toBe(125);
+    expect(m.fontSize).toBe(a.fontSize);
+    expect(m.charset).toBe(a.charset);
+    expect(lerpSettings(a, b, 0.75).charset).toBe("01");
+    expect(m.light[0]).toBeCloseTo(0.4 + 0.6 * 0.25);
+    expect(m.theme.bg).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it("snaps theme colors it can't blend (alpha hex) instead of producing NaN", () => {
+    const glowA = { ...a, theme: { ...a.theme, glow: "#00ff0088" } };
+    expect(lerpSettings(glowA, b, 0.25).theme.glow).toBe("#00ff0088");
+    expect(lerpSettings(glowA, b, 0.75).theme.glow).toBe(b.theme.glow);
+  });
+
+  it("blends shared params and rounds int ones", () => {
+    const p = lerpParams({ r: 0, n: 2, only: 5 }, { r: 1, n: 5 }, 0.5, new Set(["n"]));
+    expect(p.r).toBeCloseTo(0.5);
+    expect(p.n).toBe(4); // 3.5 rounds up
+    expect(p.only).toBeUndefined(); // t >= 0.5 snaps to b's key set
   });
 });

@@ -16,6 +16,7 @@ import {
   type SurfaceFn,
   type Vec3,
 } from "./types";
+import { textMask, type TextMask } from "./textmask";
 
 export interface RenderOptions {
   cols: number;
@@ -44,6 +45,8 @@ export interface RenderOptions {
   jitter?: number; // 0..1 deterministic per-point sample offset (0 = off, legacy)
   persistence?: number; // 0..0.95 phosphor afterglow: mix the previous frame's lum (0 = off)
   fog?: number; // 0..1 depth fog: attenuate luminance with camera-space depth (lit points only)
+  dither?: number; // 0..1 ordered (Bayer) dither: 0 = off, 1 = 1-bit (two glyphs)
+  edges?: number; // 0..1 edge glyphs: outline luminance edges with | / - \ (0 = off)
   /** Pointer over the viewport, 0..1 (y down); planar code sees it as mx, my (default center). */
   mouse?: { x: number; y: number; down?: boolean };
 }
@@ -58,7 +61,33 @@ interface PlanarEnv {
   aspect: number; // char height / char width
   /** Last frame's luminance at shader coords (0 when empty or on the first frame). */
   prev: (u: number, v: number) => number;
+  /** Live audio analysis (all zeros when audio is off). */
+  audio: AudioState;
 }
+
+/** Audio analysis shared with shaders and sims, 0..1 each. */
+export interface AudioState {
+  on: boolean;
+  level: number; // overall loudness
+  bass: number; // ~20-150 Hz
+  mid: number; // ~150 Hz-2 kHz
+  high: number; // ~2-8 kHz
+  bands: Float32Array; // 16 log-spaced bands, low to high
+}
+
+/**
+ * The one live audio object: the browser's analyser (app/audio.ts) writes it in
+ * place each frame; code reads it as `audio` (shaders) or `env.audio` (sims).
+ * Stays all-zero in the CLI and tests.
+ */
+export const liveAudio: AudioState = {
+  on: false,
+  level: 0,
+  bass: 0,
+  mid: 0,
+  high: 0,
+  bands: new Float32Array(16),
+};
 
 type PlanarPixel = (u: number, v: number, t: number, env: PlanarEnv) => number;
 
@@ -71,6 +100,7 @@ export interface RenderResult {
   thrown: number; // samples whose evaluation threw
   firstError: string | null; // message of the first thrown sample
   static?: boolean; // geometry is cache-able: identical view options reproduce this frame exactly
+  glyphs?: Uint16Array; // explicit per-cell glyphs a sim wrote this frame (0 = ramp glyph)
 }
 
 const MATH_KEYS = Object.getOwnPropertyNames(Math);
@@ -126,7 +156,13 @@ type PushFn = (x: number, y: number, z: number, nx: number, ny: number, nz: numb
 type GlowFn = (x: number, y: number, z: number, l: number) => void;
 type GenerateRun = (push: PushFn, glow: GlowFn, time: number) => void;
 /** Handled to sim factories so editable sim code can read the pointer (env.mouse). */
-type SimEnv = { mouse: Pointer };
+type SimEnv = {
+  mouse: Pointer;
+  /** Lay a headline out in big block letters on the cell grid (see textmask.ts). */
+  textMask: (text: string, cols: number, rows: number, aspect: number) => TextMask;
+  /** Live audio analysis (see AudioState). */
+  audio: AudioState;
+};
 type SimMake = (push: PushFn, glow: GlowFn, env: SimEnv) => Sim;
 
 type CodeArtifact =
@@ -170,13 +206,13 @@ function compileSimMake(def: SurfaceDef): SimMake {
 
 /**
  * Compile a code surface's planar pixel: (u, v, t, env) → luminance. The env
- * bindings (mx, my, zoom, cols, rows, aspect, prev) become reserved names in
+ * bindings (mx, my, zoom, cols, rows, aspect, prev, audio) become reserved names in
  * the body — same contract as the reserved `t` parameter.
  */
 function compilePlanarPixel(def: SurfaceDef): PlanarPixel {
   const body = /\breturn\b/.test(def.code) ? def.code : `return (${def.code});`;
   return new Function(
-    `"use strict"; const {${MATH_KEYS.join(",")}} = Math; return (u, v, t, env) => { const { mx, my, zoom, cols, rows, aspect, prev } = env; ${body}
+    `"use strict"; const {${MATH_KEYS.join(",")}} = Math; return (u, v, t, env) => { const { mx, my, zoom, cols, rows, aspect, prev, audio } = env; ${body}
 };`,
   )() as PlanarPixel;
 }
@@ -221,7 +257,7 @@ function cachedArtifact(def: SurfaceDef): CodeArtifact {
  * shader env (center, button up).
  */
 const livePointer: Pointer = { x: 0.5, y: 0.5, down: false };
-const simEnv: SimEnv = { mouse: livePointer };
+const simEnv: SimEnv = { mouse: livePointer, textMask, audio: liveAudio };
 
 function syncPointer(opt: RenderOptions): Pointer {
   const m = opt.mouse;
@@ -275,6 +311,7 @@ export function validateCodeSurface(def: SurfaceDef): void {
       rows: 4,
       aspect: 2,
       prev: () => 0,
+      audio: liveAudio,
     });
     // NaN is a legitimate return (empty cell); anything non-numeric is a bug
     if (typeof val !== "number") {
@@ -293,7 +330,8 @@ export function codeAnimated(def: SurfaceDef): boolean {
   }
   if (def.kind === "planar") {
     // shader bindings make the frame time- or pointer-dependent (and prev always
-    // evolves), so any of them force per-frame re-evaluation — never idle-skip
+    // evolves), so any of them force per-frame re-evaluation — never idle-skip.
+    // `audio` isn't here: the view loop never idles while audio input is on.
     return /\b(t|time|mx|my|prev)\b/.test(def.code);
   }
   return usesTime(def.code);
@@ -318,6 +356,10 @@ function ensureBufs(cols: number, rows: number): void {
 }
 
 let planarCache: { cols: number; rows: number; lum: Float32Array } | null = null;
+
+// Explicit glyph overrides from glyph-writing sims; null when this frame has none.
+let glyphBuf = new Uint16Array(0);
+let frameGlyphs: Uint16Array | null = null;
 
 function ensurePlanar(cols: number, rows: number): Float32Array {
   const size = cols * rows;
@@ -649,6 +691,113 @@ export function charsFromLum(
     out[r] = String.fromCharCode.apply(null, rowBuf.subarray(0, cols) as unknown as number[]);
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// screen-space stylize passes: ordered dither + edge glyphs
+// ---------------------------------------------------------------------------
+
+// 4×4 Bayer thresholds, centered on 0 (−0.47 … +0.47)
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(
+  (v) => (v + 0.5) / 16 - 0.5,
+);
+let ditherBuf = new Float32Array(0);
+
+/**
+ * Ordered dither: quantize luminance to a few bands through a 4×4 Bayer
+ * pattern, so gradients break into the crosshatched "dither" look. amount 0..1
+ * maps 8 bands → 2 (1-bit). Writes a scratch buffer — `lum` may be a shared,
+ * planar or persistence buffer and must not change underneath its owner.
+ */
+export function ditherLum(
+  lum: Float32Array,
+  cols: number,
+  rows: number,
+  amount: number,
+): Float32Array {
+  const n = cols * rows;
+  if (ditherBuf.length !== n) ditherBuf = new Float32Array(n);
+  const steps = Math.max(1, Math.round(7 - 6 * Math.max(0, Math.min(1, amount)))); // bands − 1
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const i = r * cols + c;
+      const l = lum[i];
+      if (l < 0) {
+        ditherBuf[i] = -1;
+        continue;
+      }
+      const q = Math.floor(l * steps + 0.5 + BAYER4[((r & 3) << 2) | (c & 3)]);
+      ditherBuf[i] = Math.max(0, Math.min(steps, q)) / steps;
+    }
+  }
+  return ditherBuf;
+}
+
+/**
+ * Edge glyphs (Acerola's "games into text" trick): a Sobel pass over the
+ * luminance field; where the gradient is strong, the cell's glyph becomes the
+ * line running along the edge — | / - \ — so silhouettes and creases read as
+ * drawn outlines over the shaded fill. strength 0..1 lowers the threshold.
+ * Only lit cells are overwritten; empty cells count as black, so silhouettes
+ * get outlined from the inside.
+ */
+export function applyEdges(
+  chars: string[],
+  lum: Float32Array,
+  cols: number,
+  rows: number,
+  aspect: number,
+  strength: number,
+): string[] {
+  if (!(strength > 0) || cols < 3 || rows < 3) return chars;
+  const thr = 0.55 - 0.45 * Math.min(1, strength);
+  const L = (i: number) => (lum[i] > 0 ? lum[i] : 0);
+  const out = chars.slice();
+  for (let r = 1; r < rows - 1; r++) {
+    let row: string[] | null = null;
+    for (let c = 1; c < cols - 1; c++) {
+      const i = r * cols + c;
+      if (lum[i] < 0) continue;
+      const a = i - cols,
+        b = i + cols;
+      const gx = L(a + 1) + 2 * L(i + 1) + L(b + 1) - L(a - 1) - 2 * L(i - 1) - L(b - 1);
+      // cells are `aspect` times taller than wide — a vertical step spans more distance
+      const gy = (L(b - 1) + 2 * L(b) + L(b + 1) - L(a - 1) - 2 * L(a) - L(a + 1)) / aspect;
+      if (Math.hypot(gx, gy) * 0.25 < thr) continue;
+      let ang = Math.atan2(gy, gx); // gradient direction, y down
+      if (ang < 0) ang += Math.PI;
+      // the edge runs perpendicular to the gradient
+      const g = "|/-\\"[Math.round(ang / (Math.PI / 4)) % 4];
+      if (!row) row = out[r].split("");
+      row[c] = g;
+    }
+    if (row) out[r] = row.join("");
+  }
+  return out;
+}
+
+/**
+ * Explicit glyphs win over the ramp (and over edge glyphs): every non-zero code
+ * replaces its cell's character. Rows without overrides are reused as-is.
+ */
+export function applyGlyphs(
+  chars: string[],
+  glyphs: Uint16Array,
+  cols: number,
+  rows: number,
+): string[] {
+  let out: string[] | null = null;
+  for (let r = 0; r < rows; r++) {
+    let row: string[] | null = null;
+    for (let c = 0; c < cols; c++) {
+      const g = glyphs[r * cols + c];
+      if (g === 0) continue;
+      if (!row) row = chars[r].split("");
+      row[c] = String.fromCharCode(g);
+    }
+    if (row) (out ??= chars.slice())[r] = row.join("");
+  }
+  return out ?? chars;
 }
 
 // ---------------------------------------------------------------------------
@@ -1068,7 +1217,11 @@ function runSimInstance(sim: Sim, opt: RenderOptions, v: View): CoreResult {
   sim.step(dt, opt.time, pool, pointer);
   if (sim.planar) {
     const lum = ensurePlanar(v.cols, v.rows);
-    sim.planar(v.cols, v.rows, v.aspect, lum, pointer);
+    const n = v.cols * v.rows;
+    if (glyphBuf.length !== n) glyphBuf = new Uint16Array(n);
+    else glyphBuf.fill(0);
+    sim.planar(v.cols, v.rows, v.aspect, lum, pointer, glyphBuf);
+    frameGlyphs = glyphBuf;
     return { drawn: -1, thrown: 0, firstError: null, static: false }; // planar path assembles chars separately
   }
   const emissive = pool.mode === "emissive";
@@ -1186,6 +1339,7 @@ function renderCodePlanar(def: SurfaceDef, opt: RenderOptions, v: View): CoreRes
     cols: v.cols,
     rows: v.rows,
     aspect: v.aspect,
+    audio: liveAudio,
     prev: (pu, pv) => {
       if (!prevBuf) return 0;
       const col = Math.round((pu / span + 0.5) * v.cols - 0.5);
@@ -1200,13 +1354,18 @@ function renderCodePlanar(def: SurfaceDef, opt: RenderOptions, v: View): CoreRes
     const base = row * v.cols;
     for (let col = 0; col < v.cols; col++) {
       const vx = ((col + 0.5) / v.cols - 0.5) * span;
-      // 2×2 supersampling so thin features still hit a cell
-      const l = Math.max(
-        pixel(vx - dx, vy - dy, opt.time, env),
-        pixel(vx + dx, vy - dy, opt.time, env),
-        pixel(vx - dx, vy + dy, opt.time, env),
-        pixel(vx + dx, vy + dy, opt.time, env),
-      );
+      // 2×2 supersampling so thin features still hit a cell. NaN (empty) samples
+      // are skipped rather than poisoning the max — otherwise a thin strand over
+      // an empty background vanishes whenever one sub-sample misses it.
+      let l = -Infinity;
+      const s0 = +pixel(vx - dx, vy - dy, opt.time, env);
+      if (s0 > l) l = s0;
+      const s1 = +pixel(vx + dx, vy - dy, opt.time, env);
+      if (s1 > l) l = s1;
+      const s2 = +pixel(vx - dx, vy + dy, opt.time, env);
+      if (s2 > l) l = s2;
+      const s3 = +pixel(vx + dx, vy + dy, opt.time, env);
+      if (s3 > l) l = s3;
       lum[base + col] = Number.isFinite(l) ? Math.max(0, Math.min(1, l)) : -1;
     }
   }
@@ -1240,6 +1399,7 @@ export function renderFrame(r: Renderable, opt: RenderOptions): RenderResult {
   ensureBufs(cols, rows);
   const zbuf = bufCache!.zbuf.fill(-Infinity);
   const lum = bufCache!.lum.fill(-1);
+  frameGlyphs = null;
 
   const camDist = opt.camDist ?? 5;
   const fov = opt.fov ?? 2.4;
@@ -1315,19 +1475,32 @@ export function renderFrame(r: Renderable, opt: RenderOptions): RenderResult {
     persistFlip = !persistFlip;
     outLum = dst;
   }
-  const chars = charsFromLum(outLum, cols, rows, opt.charset, opt.charsetB, opt.charsetMix ?? 0);
+  // edges read the field before dithering — the dither pattern would read as edges everywhere
+  const edgeLum = outLum;
+  if ((opt.dither ?? 0) > 0) outLum = ditherLum(outLum, cols, rows, opt.dither!);
+  let chars = applyEdges(
+    charsFromLum(outLum, cols, rows, opt.charset, opt.charsetB, opt.charsetMix ?? 0),
+    edgeLum,
+    cols,
+    rows,
+    opt.aspect,
+    opt.edges ?? 0,
+  );
+  const glyphs = frameGlyphs ?? undefined;
+  if (glyphs) chars = applyGlyphs(chars, glyphs, cols, rows);
   // Planar paths signal via drawn === -1; report the number of lit cells so the
   // status bar doesn't read "0 px" for escape-time fields.
   const points = res.drawn >= 0 ? res.drawn : countFilled(outLum, cols, rows);
   return {
     chars,
-    lum: outLum,
+    lum: edgeLum, // pre-dither: dither bands the glyph ramp, not the color palettes
     cols,
     rows,
     points,
     thrown: res.thrown,
     firstError: res.firstError,
     static: res.static,
+    glyphs,
   };
 }
 

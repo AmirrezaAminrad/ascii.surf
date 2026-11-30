@@ -31,6 +31,9 @@ export function useShortcuts(h: {
   startGif: () => Promise<void>;
   toggleFullscreen: () => void;
   pickMesh: () => void;
+  pickImage: () => void;
+  toggleWebcam: () => Promise<void>;
+  toggleAudio: () => Promise<void>;
   shareLink: () => Promise<void>;
   randomize: () => void;
   loadEntry: (e: ShapeEntry) => void;
@@ -57,6 +60,9 @@ export function useShortcuts(h: {
     startGif,
     toggleFullscreen,
     pickMesh,
+    pickImage,
+    toggleWebcam,
+    toggleAudio,
     shareLink,
     randomize,
     loadEntry,
@@ -180,6 +186,18 @@ export function useShortcuts(h: {
         case "m":
         case "M":
           pickMesh();
+          break;
+        case "i":
+        case "I":
+          pickImage();
+          break;
+        case "w":
+        case "W":
+          void toggleWebcam();
+          break;
+        case "u":
+        case "U":
+          void toggleAudio();
           break;
         case "l":
         case "L":

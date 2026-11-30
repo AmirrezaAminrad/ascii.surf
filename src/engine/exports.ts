@@ -14,8 +14,24 @@ export interface ExportTheme {
   colorMode?: ColorMode;
 }
 
-/** How luminance maps to color: theme gradient, spectral rainbow, or animated plasma. */
-export type ColorMode = "ramp" | "rainbow" | "plasma";
+/**
+ * How luminance maps to color: theme gradient, spectral rainbow, animated plasma,
+ * or "source" — the imported picture's own pixel colors (falls back to the ramp
+ * when there is no picture source).
+ */
+export type ColorMode = "ramp" | "rainbow" | "plasma" | "source";
+
+/** Per-cell color: the source pixel (rgb, cols×rows×3) when given, else the ramp / fg. */
+function cellRgb(
+  i: number,
+  l: number,
+  ramp: Array<[number, number, number]> | null,
+  fg: [number, number, number],
+  rgb: Uint8ClampedArray | null | undefined,
+): [number, number, number] {
+  if (rgb && i * 3 + 2 < rgb.length) return [rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]];
+  return ramp ? ramp[Math.max(0, Math.min(31, Math.round(l * 31)))] : fg;
+}
 
 export function hexToRgb(h: string): [number, number, number] {
   let s = h.replace("#", "");
@@ -122,10 +138,15 @@ export function trimFrame(lines: string[]): string {
 }
 
 /** ANSI truecolor frame: fg-colored glyphs for terminal pasting. */
-export function frameAnsi(lines: string[], lum: Float32Array, th: ExportTheme): string {
+export function frameAnsi(
+  lines: string[],
+  lum: Float32Array,
+  th: ExportTheme,
+  rgbSrc?: Uint8ClampedArray | null,
+): string {
   if (lines.length === 0 || lum.length === 0) return "";
   const ramp = rampForExport(th);
-  const [fr, fgc, fb] = hexToRgb(th.fg);
+  const fg = hexToRgb(th.fg);
   let out = "";
   let off = 0;
   for (const line of lines) {
@@ -142,7 +163,7 @@ export function frameAnsi(lines: string[], lum: Float32Array, th: ExportTheme): 
         row += chr;
         continue;
       }
-      const rgb = ramp ? ramp[Math.max(0, Math.min(31, Math.round(l * 31)))] : [fr, fgc, fb];
+      const rgb = cellRgb(off + c, l, ramp, fg, rgbSrc);
       const key = `${rgb[0]},${rgb[1]},${rgb[2]}`;
       if (key !== lastKey) {
         row += `\x1b[38;2;${rgb[0]};${rgb[1]};${rgb[2]}m`;
@@ -158,10 +179,15 @@ export function frameAnsi(lines: string[], lum: Float32Array, th: ExportTheme): 
 }
 
 /** HTML export: self-contained colorized <pre> (web/email embedding). */
-export function frameHtml(lines: string[], lum: Float32Array, th: ExportTheme): string {
+export function frameHtml(
+  lines: string[],
+  lum: Float32Array,
+  th: ExportTheme,
+  rgbSrc?: Uint8ClampedArray | null,
+): string {
   if (lines.length === 0 || lum.length === 0) return "";
   const ramp = rampForExport(th);
-  const [fr, fgc, fb] = hexToRgb(th.fg);
+  const fg = hexToRgb(th.fg);
   const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
   let out = "";
   let off = 0;
@@ -177,7 +203,7 @@ export function frameHtml(lines: string[], lum: Float32Array, th: ExportTheme): 
         lastKey = "";
         continue;
       }
-      const rgb = ramp ? ramp[Math.max(0, Math.min(31, Math.round(l * 31)))] : [fr, fgc, fb];
+      const rgb = cellRgb(off + c, l, ramp, fg, rgbSrc);
       const key = `${rgb[0]},${rgb[1]},${rgb[2]}`;
       if (key !== lastKey) {
         row +=
@@ -199,9 +225,15 @@ export function frameHtml(lines: string[], lum: Float32Array, th: ExportTheme): 
 }
 
 /** SVG export: trimmed vector frame with per-run colored tspans. */
-export function frameSvg(lines: string[], lum: Float32Array, th: ExportTheme): string {
+export function frameSvg(
+  lines: string[],
+  lum: Float32Array,
+  th: ExportTheme,
+  rgbSrc?: Uint8ClampedArray | null,
+): string {
   if (lines.length === 0 || lum.length === 0) return "";
   const ramp = rampForExport(th);
+  const colored = !!(ramp || rgbSrc);
   const esc = (t: string) =>
     t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   // trim empty margins (same rule as the TXT export) for a tight viewBox
@@ -241,7 +273,7 @@ export function frameSvg(lines: string[], lum: Float32Array, th: ExportTheme): s
         lastKey = "";
         continue;
       }
-      const rgb = ramp ? ramp[Math.max(0, Math.min(31, Math.round(l * 31)))] : null;
+      const rgb = colored ? cellRgb(rowLum + c, l, ramp, [0, 0, 0], rgbSrc) : null;
       const key = rgb ? `${rgb[0]},${rgb[1]},${rgb[2]}` : "fg";
       if (key !== lastKey) {
         if (open) text += "</tspan>";
@@ -255,7 +287,7 @@ export function frameSvg(lines: string[], lum: Float32Array, th: ExportTheme): s
     if (open) text += "</tspan>";
     if (text)
       rowsOut.push(
-        `<text x="0" y="${((r - top) * lh + fs).toFixed(1)}"${ramp ? "" : ` fill="${th.fg}"`}>${text}</text>`,
+        `<text x="0" y="${((r - top) * lh + fs).toFixed(1)}"${colored ? "" : ` fill="${th.fg}"`}>${text}</text>`,
       );
   }
   if (rowsOut.length === 0) return "";

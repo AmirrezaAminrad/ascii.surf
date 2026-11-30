@@ -8,5 +8,6 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), viteSingleFile()],
   server: {
     port: 31337,
+    strictPort: true,
   },
 });

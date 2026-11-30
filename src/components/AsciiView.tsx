@@ -6,8 +6,18 @@ import {
   buildRainbowRgb,
   hexToRgb,
 } from "../engine/exports";
-import { charsFromLum, renderFrame, type RenderOptions } from "../engine/renderer";
+import {
+  applyEdges,
+  applyGlyphs,
+  charsFromLum,
+  ditherLum,
+  liveAudio,
+  renderFrame,
+  type RenderOptions,
+} from "../engine/renderer";
 import type { Renderable, Vec3 } from "../engine/types";
+import { IMAGE_ID, sourceColors } from "../engine/image";
+import { tickAudio } from "../app/audio";
 import type { Stats, ViewApi, ViewSettings } from "../types";
 import type { Theme } from "../themes";
 import { clampZoom, HOME_ANGLES, viewSig } from "../view";
@@ -240,6 +250,7 @@ export default function AsciiView({
       last = now;
       const s = settingsRef.current;
       const r = renderableRef.current;
+      tickAudio();
 
       // flush the coalesced zoom target: re-request until React has committed
       // it (settingsRef lags the setState by a frame at most), then drop it
@@ -266,10 +277,14 @@ export default function AsciiView({
       }
 
       // theme crossfade: lerp the palette + background when the color mode matches
-      // (rainbow/plasma palettes aren't theme gradients, so they just snap)
+      // (rainbow/plasma palettes aren't theme gradients, so they just snap). Same
+      // name = the same theme re-tinted in place (a scene morph's tween): no fade.
       if (s.theme !== prevTheme.current) {
         themeFade.current =
-          !reducedMotion && s.colorMode === "ramp" && s.theme.mode === prevTheme.current.mode
+          !reducedMotion &&
+          s.colorMode === "ramp" &&
+          s.theme.mode === prevTheme.current.mode &&
+          s.theme.name !== prevTheme.current.name
             ? { from: prevTheme.current, start: now }
             : null;
         prevTheme.current = s.theme;
@@ -356,6 +371,7 @@ export default function AsciiView({
         lastR === r &&
         s.persistence === 0 &&
         s.colorMode !== "plasma" && // the palette breathes every frame — never idle
+        !liveAudio.on && // audio drives shaders and the zoom pulse
         !drag.current &&
         !pinch.current &&
         Math.abs(vel[0]) < 1e-4 &&
@@ -380,7 +396,8 @@ export default function AsciiView({
         opt.angleX = a[0];
         opt.angleY = a[1];
         opt.angleZ = a[2];
-        opt.zoom = s.zoom;
+        // audio pulse: the bass kicks the zoom (no-op while audio is off)
+        opt.zoom = liveAudio.on ? s.zoom * (1 + s.audioPulse * liveAudio.bass * 0.4) : s.zoom;
         opt.light = s.light;
         opt.charset = s.charset;
         opt.charsetB = charsetB;
@@ -401,6 +418,8 @@ export default function AsciiView({
         opt.jitter = s.jitter;
         opt.persistence = s.persistence;
         opt.fog = s.fog;
+        opt.dither = s.dither;
+        opt.edges = s.edges;
         opt.mouse = mouseN;
         let res: ReturnType<typeof renderFrame> | null;
         const t0 = performance.now();
@@ -427,7 +446,22 @@ export default function AsciiView({
                 else blended[i] = Math.min(1, (cur < 0 ? 0 : cur) + g);
               }
               res.lum = blended;
-              res.chars = charsFromLum(blended, cols, rows, s.charset, charsetB, charsetMix);
+              res.chars = applyEdges(
+                charsFromLum(
+                  s.dither > 0 ? ditherLum(blended, cols, rows, s.dither) : blended,
+                  cols,
+                  rows,
+                  s.charset,
+                  charsetB,
+                  charsetMix,
+                ),
+                blended,
+                cols,
+                rows,
+                opt.aspect,
+                s.edges,
+              );
+              if (res.glyphs) res.chars = applyGlyphs(res.chars, res.glyphs, cols, rows);
             }
           }
 
@@ -469,9 +503,52 @@ export default function AsciiView({
           ctx.textBaseline = "top";
           const t1 = performance.now();
 
-          // rainbow/plasma map luminance to color too — they use the run-length
-          // colored path even on mono themes; mono+flat stays the fast row path
-          if (s.theme.mode === "mono" && s.colorMode === "ramp") {
+          // "source": the picture's own colors, when a picture source is active
+          const srcRgb =
+            s.colorMode === "source" && entryKeyRef.current === IMAGE_ID
+              ? sourceColors(cols, rows)
+              : null;
+          const rampLike = s.colorMode === "ramp" || (s.colorMode === "source" && !srcRgb);
+          if (srcRgb) {
+            ctx.shadowColor = "transparent";
+            for (let row = 0; row < rows; row++) {
+              const line = res.chars[row];
+              if (!line) continue;
+              const base = row * cols;
+              let c = 0;
+              while (c < cols) {
+                if (line[c] === " ") {
+                  c++;
+                  continue;
+                }
+                // run-length batch cells whose colors match at 5 bits per channel
+                const o = (base + c) * 3;
+                const q =
+                  ((srcRgb[o] >> 3) << 10) | ((srcRgb[o + 1] >> 3) << 5) | (srcRgb[o + 2] >> 3);
+                let end = c + 1;
+                while (end < cols && line[end] !== " ") {
+                  const p = (base + end) * 3;
+                  if (
+                    (((srcRgb[p] >> 3) << 10) |
+                      ((srcRgb[p + 1] >> 3) << 5) |
+                      (srcRgb[p + 2] >> 3)) !==
+                    q
+                  )
+                    break;
+                  end++;
+                }
+                ctx.fillStyle = `rgb(${srcRgb[o]},${srcRgb[o + 1]},${srcRgb[o + 2]})`;
+                ctx.fillText(
+                  c + 1 === end ? line[c] : line.slice(c, end),
+                  ox + c * cw,
+                  oy + row * ch,
+                );
+                c = end;
+              }
+            }
+          } else if (s.theme.mode === "mono" && rampLike) {
+            // rainbow/plasma map luminance to color too — they use the run-length
+            // colored path even on mono themes; mono+flat stays the fast row path
             ctx.fillStyle = tf ? lerpHex(tf.from.fg, s.theme.fg, themeMix) : s.theme.fg;
             for (let row = 0; row < rows; row++) {
               const line = res.chars[row];

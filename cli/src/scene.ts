@@ -165,6 +165,8 @@ export function buildScene(opts: CliOptions): Scene {
   if (opts.jitter !== null) settings.jitter = opts.jitter;
   if (opts.persistence !== null) settings.persistence = opts.persistence;
   if (opts.fog !== null) settings.fog = opts.fog;
+  if (opts.dither !== null) settings.dither = clampRange(opts.dither, 0, 1);
+  if (opts.edges !== null) settings.edges = clampRange(opts.edges, 0, 1);
   if (opts.samples !== null) settings.samples = clampRange(Math.round(opts.samples), 40, 400);
   if (opts.samplesV !== null) settings.samplesV = clampRange(Math.round(opts.samplesV), 40, 400);
 

@@ -7,6 +7,8 @@
  */
 import { CHARSETS, PRESETS } from "./engine/presets";
 import { findEntry } from "./engine/registry";
+import { MESH_ID } from "./engine/mesh";
+import { IMAGE_ID } from "./engine/image";
 import { THEMES, loadCustomThemes } from "./themes";
 import type { Params, SurfaceDef } from "./engine/types";
 import type { ViewSettings } from "./types";
@@ -61,12 +63,15 @@ export const DEFAULT_SETTINGS: ViewSettings = {
   jitter: 0,
   persistence: 0,
   fog: 0,
+  dither: 0,
+  edges: 0,
   debug: false,
   demoDwell: 8,
   gridOverlay: false,
   pngScale: 1,
   pngTransparent: false,
   colorMode: "ramp",
+  audioPulse: 0.5,
 };
 
 export function encodeState(s: StoredStateV2): string {
@@ -160,6 +165,16 @@ function finishRestore(stored: StoredStateV2 | null): Restored | null {
     if (entry?.tag === "native") {
       return finish(
         stored.entryId,
+        PRESETS[0],
+        PRESETS[0].code,
+        stored.paramValues ?? {},
+        stored.settings,
+      );
+    }
+    // an imported mesh / image lives only in memory: keep the settings, show the first preset
+    if (!entry && !stored.def && (stored.entryId === MESH_ID || stored.entryId === IMAGE_ID)) {
+      return finish(
+        PRESETS[0].id,
         PRESETS[0],
         PRESETS[0].code,
         stored.paramValues ?? {},

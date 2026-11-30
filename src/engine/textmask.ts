@@ -1,0 +1,128 @@
+/**
+ * Big-letter text layout for glyph effects: lays a headline out on the cell
+ * grid in a 5×7 block font, scaled to fit, so each letter is drawn with many
+ * cells. Code sims reach it as env.textMask(text, cols, rows, aspect).
+ */
+
+// 5×7 font: 7 rows per glyph, 5 bits per row (MSB = left column)
+const FONT: Record<string, number[]> = {
+  A: [0x0e, 0x11, 0x11, 0x1f, 0x11, 0x11, 0x11],
+  B: [0x1e, 0x11, 0x11, 0x1e, 0x11, 0x11, 0x1e],
+  C: [0x0e, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0e],
+  D: [0x1e, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1e],
+  E: [0x1f, 0x10, 0x10, 0x1e, 0x10, 0x10, 0x1f],
+  F: [0x1f, 0x10, 0x10, 0x1e, 0x10, 0x10, 0x10],
+  G: [0x0e, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0f],
+  H: [0x11, 0x11, 0x11, 0x1f, 0x11, 0x11, 0x11],
+  I: [0x0e, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0e],
+  J: [0x07, 0x02, 0x02, 0x02, 0x02, 0x12, 0x0c],
+  K: [0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11],
+  L: [0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1f],
+  M: [0x11, 0x1b, 0x15, 0x15, 0x11, 0x11, 0x11],
+  N: [0x11, 0x11, 0x19, 0x15, 0x13, 0x11, 0x11],
+  O: [0x0e, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0e],
+  P: [0x1e, 0x11, 0x11, 0x1e, 0x10, 0x10, 0x10],
+  Q: [0x0e, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0d],
+  R: [0x1e, 0x11, 0x11, 0x1e, 0x14, 0x12, 0x11],
+  S: [0x0f, 0x10, 0x10, 0x0e, 0x01, 0x01, 0x1e],
+  T: [0x1f, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04],
+  U: [0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0e],
+  V: [0x11, 0x11, 0x11, 0x11, 0x11, 0x0a, 0x04],
+  W: [0x11, 0x11, 0x11, 0x15, 0x15, 0x15, 0x0a],
+  X: [0x11, 0x11, 0x0a, 0x04, 0x0a, 0x11, 0x11],
+  Y: [0x11, 0x11, 0x0a, 0x04, 0x04, 0x04, 0x04],
+  Z: [0x1f, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1f],
+  "0": [0x0e, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0e],
+  "1": [0x04, 0x0c, 0x04, 0x04, 0x04, 0x04, 0x0e],
+  "2": [0x0e, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1f],
+  "3": [0x1f, 0x02, 0x04, 0x02, 0x01, 0x11, 0x0e],
+  "4": [0x02, 0x06, 0x0a, 0x12, 0x1f, 0x02, 0x02],
+  "5": [0x1f, 0x10, 0x1e, 0x01, 0x01, 0x11, 0x0e],
+  "6": [0x06, 0x08, 0x10, 0x1e, 0x11, 0x11, 0x0e],
+  "7": [0x1f, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08],
+  "8": [0x0e, 0x11, 0x11, 0x0e, 0x11, 0x11, 0x0e],
+  "9": [0x0e, 0x11, 0x11, 0x0f, 0x01, 0x02, 0x0c],
+  ".": [0, 0, 0, 0, 0, 0x0c, 0x0c],
+  ",": [0, 0, 0, 0, 0x0c, 0x04, 0x08],
+  "!": [0x04, 0x04, 0x04, 0x04, 0x04, 0, 0x04],
+  "?": [0x0e, 0x11, 0x01, 0x02, 0x04, 0, 0x04],
+  "-": [0, 0, 0, 0x1f, 0, 0, 0],
+  ":": [0, 0x0c, 0x0c, 0, 0x0c, 0x0c, 0],
+  "'": [0x04, 0x04, 0x08, 0, 0, 0, 0],
+  "/": [0x01, 0x01, 0x02, 0x04, 0x08, 0x10, 0x10],
+  " ": [0, 0, 0, 0, 0, 0, 0],
+};
+
+export interface TextMask {
+  /** cols*rows: index into `text` of the letter covering each cell, -1 = none */
+  index: Int32Array;
+  /** the laid-out text (upper-cased, line breaks kept) */
+  text: string;
+}
+
+let slot: { key: string; mask: TextMask } | null = null;
+
+/**
+ * Lay `text` out centered on the grid in the block font, as large as fits
+ * (lines split on "\n"). Falls back to one cell per letter when the grid is too
+ * small for even 1× block letters. Cached for the last (text, grid) pair.
+ */
+export function textMask(text: string, cols: number, rows: number, aspect: number): TextMask {
+  const key = `${text}|${cols}|${rows}|${aspect}`;
+  if (slot && slot.key === key) return slot.mask;
+  // per-character, length-preserving: "ß" → "SS" would shift every index after it
+  const up = Array.from(String(text), (ch) => {
+    // astral chars (emoji) are 2 code units; a glyph cell holds one, so draw "?" + gap
+    if (ch.length > 1) return "?".padEnd(ch.length);
+    const u = ch.toUpperCase();
+    return u.length === ch.length ? u : ch;
+  }).join("");
+  const lines = up.split("\n");
+  const index = new Int32Array(Math.max(0, cols * rows)).fill(-1);
+  const longest = Math.max(1, ...lines.map((l) => l.length));
+  // font pixel = sx cells wide × sy cells tall, sy chosen so letters keep their shape
+  let sx = Math.floor((cols * 0.92 + 1) / (longest * 6));
+  const syOf = (s: number) => Math.max(1, Math.round(s / Math.max(0.5, aspect)));
+  while (sx > 1 && (lines.length * 8 - 1) * syOf(sx) > rows * 0.85) sx--;
+  let lineStart = 0;
+  if (sx >= 1 && (lines.length * 8 - 1) * syOf(sx) <= rows) {
+    const sy = syOf(sx);
+    const blockH = (lines.length * 8 - 1) * sy;
+    const top = Math.floor((rows - blockH) / 2);
+    lines.forEach((line, li) => {
+      const left = Math.floor((cols - (line.length * 6 - 1) * sx) / 2);
+      for (let k = 0; k < line.length; k++) {
+        const bits = FONT[line[k]] ?? FONT["?"];
+        for (let fy = 0; fy < 7; fy++) {
+          for (let fx = 0; fx < 5; fx++) {
+            if (!((bits[fy] >> (4 - fx)) & 1)) continue;
+            for (let dy = 0; dy < sy; dy++) {
+              for (let dx = 0; dx < sx; dx++) {
+                const c = left + (k * 6 + fx) * sx + dx;
+                const r = top + (li * 8 + fy) * sy + dy;
+                if (c >= 0 && c < cols && r >= 0 && r < rows) index[r * cols + c] = lineStart + k;
+              }
+            }
+          }
+        }
+      }
+      lineStart += line.length + 1;
+    });
+  } else {
+    // too small for block letters: plain text, one cell per letter
+    const top = Math.floor((rows - lines.length) / 2);
+    lines.forEach((line, li) => {
+      const left = Math.floor((cols - line.length) / 2);
+      for (let k = 0; k < line.length; k++) {
+        const c = left + k,
+          r = top + li;
+        if (line[k] !== " " && c >= 0 && c < cols && r >= 0 && r < rows)
+          index[r * cols + c] = lineStart + k;
+      }
+      lineStart += line.length + 1;
+    });
+  }
+  const mask = { index, text: up };
+  slot = { key, mask };
+  return mask;
+}

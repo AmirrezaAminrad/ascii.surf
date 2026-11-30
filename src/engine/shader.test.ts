@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codeAnimated, renderFrame, validateCodeSurface } from "./renderer";
+import { codeAnimated, liveAudio, renderFrame, validateCodeSurface } from "./renderer";
 import { SHADER_PRESETS } from "./presets";
 import type { SurfaceDef } from "./types";
 
@@ -141,6 +141,23 @@ describe("shader presets", () => {
         res.chars.every((l) => l.length === 48),
         def.id,
       ).toBe(true);
+    }
+  });
+});
+
+describe("audio binding", () => {
+  it("exposes the live audio object to shader code without forcing re-renders while audio is off", () => {
+    const def = shader("return audio.bass + audio.bands[3];");
+    expect(codeAnimated(def)).toBe(false); // the view loop stops idling while liveAudio.on
+    expect(() => validateCodeSurface(def)).not.toThrow();
+    expect(render(def).lum[0]).toBe(0); // audio off: all zeros
+    liveAudio.bass = 0.25;
+    liveAudio.bands[3] = 0.5;
+    try {
+      expect(render(def).lum[0]).toBeCloseTo(0.75);
+    } finally {
+      liveAudio.bass = 0;
+      liveAudio.bands[3] = 0;
     }
   });
 });
